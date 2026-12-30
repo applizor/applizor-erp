@@ -205,7 +205,7 @@ type ExecutionInput = {
     body?: unknown;
     auth?: unknown;
     environmentId?: string;
-    runtimeVariables?: Record<string, string>;
+    runtimeVariables?: Record<string, string | null>;
     timeoutMs?: number;
     followRedirects?: boolean;
 };
@@ -235,7 +235,7 @@ function parseTimeoutMs(value: unknown): number {
     return Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, Math.round(n)));
 }
 
-function optionalRuntimeVariables(value: unknown): Record<string, string> | undefined {
+function optionalRuntimeVariables(value: unknown): Record<string, string | null> | undefined {
     if (value === undefined || value === null) return undefined;
     if (typeof value !== 'object' || Array.isArray(value)) {
         throw new ExecutionValidationError('runtimeVariables must be a flat key-value object');
@@ -244,12 +244,12 @@ function optionalRuntimeVariables(value: unknown): Record<string, string> | unde
     if (entries.length > 200) {
         throw new ExecutionValidationError('runtimeVariables must have at most 200 entries');
     }
-    const out: Record<string, string> = {};
+    const out: Record<string, string | null> = {};
     for (const [rawKey, rawVal] of entries) {
         const key = typeof rawKey === 'string' ? rawKey.trim() : '';
         if (!key || isUnsafeKey(key)) continue;
-        if (rawVal === undefined || rawVal === null) continue;
-        out[key] = typeof rawVal === 'string' ? rawVal : String(rawVal);
+        if (rawVal === undefined) continue;
+        out[key] = rawVal === null ? null : typeof rawVal === 'string' ? rawVal : String(rawVal);
     }
     return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -374,11 +374,16 @@ async function loadVariables(
     return loaded;
 }
 
-function applyRuntimeVariables(loaded: LoadedVariables, runtimeVars: Record<string, string> | undefined): void {
+function applyRuntimeVariables(loaded: LoadedVariables, runtimeVars: Record<string, string | null> | undefined): void {
     if (!runtimeVars) return;
     for (const [key, val] of Object.entries(runtimeVars)) {
         if (!key || isUnsafeKey(key)) continue;
-        // Caller-supplied runtime values are explicitly non-secret overrides from pre-request scripts.
+        if (val === null) {
+            loaded.variables.delete(key);
+            loaded.secretVarKeys.delete(key);
+            continue;
+        }
+        // Caller-supplied runtime values are user-local overrides / pre-request script values.
         loaded.variables.set(key, val);
         loaded.secretVarKeys.delete(key);
     }

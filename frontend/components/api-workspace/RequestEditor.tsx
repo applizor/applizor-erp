@@ -46,6 +46,11 @@ import {
     type ApiSavedExample,
     type ApiScripts,
 } from '@/lib/api/api-workspace';
+import {
+    clearLocalRequestDraft,
+    readLocalRequestDraft,
+    writeLocalRequestDraft,
+} from '@/lib/api/api-local-overrides';
 import { isLocalOrPrivateUrl } from '@/lib/api/browser-executor';
 import { KeyValueEditor, newKeyValueRow, type KeyValueRow } from './KeyValueEditor';
 import { MarkdownDocPanel } from './MarkdownView';
@@ -197,6 +202,8 @@ function normalizeScriptsValue(raw: unknown): ApiScripts {
 }
 
 export interface RequestEditorProps {
+    projectId?: string;
+    actorKey?: string;
     summary: ApiRequestSummary;
     detail: ApiRequestDetail | null;
     loading: boolean;
@@ -352,6 +359,8 @@ function buildBodyPayload(state: ReturnType<typeof parseBodyState>): { ok: true;
 }
 
 export function RequestEditor({
+    projectId,
+    actorKey,
     summary,
     detail,
     loading,
@@ -402,72 +411,130 @@ export function RequestEditor({
     const [timeoutMs, setTimeoutMs] = useState(30000);
     const [followRedirects, setFollowRedirects] = useState(false);
     const [dirty, setDirty] = useState(false);
+    const [hasLocalDraft, setHasLocalDraft] = useState(false);
     const [runOverrides, setRunOverrides] = useState(false);
     const [saving, setSaving] = useState(false);
     const loadedIdRef = useRef<string | null>(null);
     const loadedVersionRef = useRef<number | undefined>(undefined);
+    const userEditedRef = useRef(false);
 
-    const hydrate = useCallback((d: ApiRequestDetail | null, s: ApiRequestSummary) => {
-        const rawStoredUrl = d?.url ?? s.url ?? '';
-        const { base, query, hash } = splitUrlParts(rawStoredUrl);
-        const urlPairs = parseQueryStringToPairs(query);
+    const hydrate = useCallback(
+        (d: ApiRequestDetail | null, s: ApiRequestSummary, opts?: { ignoreDraft?: boolean }) => {
+            const targetId = d?.id ?? s.id;
+            const draft =
+                !opts?.ignoreDraft && projectId && actorKey
+                    ? readLocalRequestDraft(projectId, actorKey, targetId)
+                    : null;
 
-        const rawParamRows = toKeyValueRows(d?.queryParams);
-        const queryRows: KeyValueRow[] = [];
-        const legacyPathRows: KeyValueRow[] = [];
-        for (const r of rawParamRows) {
-            const k = r.key.trim();
-            if (k.startsWith(':') && k.length > 1) {
-                legacyPathRows.push(newKeyValueRow({ ...r, key: k.slice(1) }));
-            } else {
-                queryRows.push(newKeyValueRow(r));
+            if (draft) {
+                const { base, query, hash } = splitUrlParts(draft.url || '');
+                const urlPairs = parseQueryStringToPairs(query);
+                const queryRows = toKeyValueRows(draft.queryParams).map((r) => newKeyValueRow(r));
+                const storedKeys = new Set(queryRows.map((r) => r.key.trim()).filter(Boolean));
+                for (const pair of urlPairs) {
+                    if (!storedKeys.has(pair.key)) {
+                        queryRows.push(newKeyValueRow({ key: pair.key, value: pair.value, enabled: true }));
+                    }
+                }
+                const draftPathRows = mergeDetectedPathRows(
+                    toKeyValueRows(draft.pathParams).map((r) =>
+                        newKeyValueRow({ ...r, key: r.key.trim().replace(/^:+/, '') }),
+                    ),
+                    extractPathVarNames(base),
+                );
+                setName(draft.name || d?.name || s.name);
+                setMethod(draft.method || d?.method || s.method);
+                setParamRows(queryRows);
+                setPathParamRows(draftPathRows);
+                setUrl(buildUrlFromParts(base, queryRows, hash));
+                setHeaderRows(toKeyValueRows(draft.headers).map((r) => newKeyValueRow(r)));
+                setBodyState(parseBodyState(draft.body));
+                setAuth(
+                    draft.auth && typeof draft.auth === 'object' && !Array.isArray(draft.auth)
+                        ? { ...draft.auth }
+                        : { type: 'inherit' },
+                );
+                setScripts(normalizeScriptsValue(draft.scripts));
+                if (typeof draft.timeoutMs === 'number') setTimeoutMs(draft.timeoutMs);
+                if (typeof draft.followRedirects === 'boolean') setFollowRedirects(draft.followRedirects);
+                setHasLocalDraft(true);
+                setDirty(canEdit);
+                setRunOverrides(!canEdit);
+                userEditedRef.current = true;
+                loadedIdRef.current = targetId;
+                loadedVersionRef.current = d?.version;
+                return;
             }
-        }
-        const storedQueryKeys = new Set(rawParamRows.map((r) => r.key.trim()).filter(Boolean));
-        for (const pair of urlPairs) {
-            if (!storedQueryKeys.has(pair.key)) {
-                queryRows.push(newKeyValueRow({ key: pair.key, value: pair.value, enabled: true }));
-            }
-        }
 
-        const storedPathRows = toKeyValueRows(d?.pathParams).map((r) =>
-            newKeyValueRow({ ...r, key: r.key.trim().replace(/^:+/, '') }),
-        );
-        for (const legacy of legacyPathRows) {
-            if (!storedPathRows.some((r) => r.key.trim() === legacy.key.trim())) {
-                storedPathRows.push(legacy);
-            }
-        }
-        const mergedPathRows = mergeDetectedPathRows(storedPathRows, extractPathVarNames(base));
+            const rawStoredUrl = d?.url ?? s.url ?? '';
+            const { base, query, hash } = splitUrlParts(rawStoredUrl);
+            const urlPairs = parseQueryStringToPairs(query);
 
-        setName(d?.name ?? s.name);
-        setMethod(d?.method ?? s.method);
-        setParamRows(queryRows);
-        setPathParamRows(mergedPathRows);
-        setUrl(buildUrlFromParts(base, queryRows, hash));
-        setHeaderRows(toKeyValueRows(d?.headers).map((r) => newKeyValueRow(r)));
-        setBodyState(parseBodyState(d?.body));
-        const rawAuth = d?.auth && typeof d.auth === 'object' && !Array.isArray(d.auth)
-            ? ({ ...(d.auth as ApiAuth) })
-            : { type: 'inherit' };
-        setAuth(rawAuth);
-        setScripts(normalizeScriptsValue(d?.scripts));
-        setDirty(false);
-        setRunOverrides(false);
-        loadedIdRef.current = d?.id ?? s.id;
-        loadedVersionRef.current = d?.version;
-    }, []);
+            const rawParamRows = toKeyValueRows(d?.queryParams);
+            const queryRows: KeyValueRow[] = [];
+            const legacyPathRows: KeyValueRow[] = [];
+            for (const r of rawParamRows) {
+                const k = r.key.trim();
+                if (k.startsWith(':') && k.length > 1) {
+                    legacyPathRows.push(newKeyValueRow({ ...r, key: k.slice(1) }));
+                } else {
+                    queryRows.push(newKeyValueRow(r));
+                }
+            }
+            const storedQueryKeys = new Set(rawParamRows.map((r) => r.key.trim()).filter(Boolean));
+            for (const pair of urlPairs) {
+                if (!storedQueryKeys.has(pair.key)) {
+                    queryRows.push(newKeyValueRow({ key: pair.key, value: pair.value, enabled: true }));
+                }
+            }
+
+            const storedPathRows = toKeyValueRows(d?.pathParams).map((r) =>
+                newKeyValueRow({ ...r, key: r.key.trim().replace(/^:+/, '') }),
+            );
+            for (const legacy of legacyPathRows) {
+                if (!storedPathRows.some((r) => r.key.trim() === legacy.key.trim())) {
+                    storedPathRows.push(legacy);
+                }
+            }
+            const mergedPathRows = mergeDetectedPathRows(storedPathRows, extractPathVarNames(base));
+
+            setName(d?.name ?? s.name);
+            setMethod(d?.method ?? s.method);
+            setParamRows(queryRows);
+            setPathParamRows(mergedPathRows);
+            setUrl(buildUrlFromParts(base, queryRows, hash));
+            setHeaderRows(toKeyValueRows(d?.headers).map((r) => newKeyValueRow(r)));
+            setBodyState(parseBodyState(d?.body));
+            const rawAuth = d?.auth && typeof d.auth === 'object' && !Array.isArray(d.auth)
+                ? ({ ...(d.auth as ApiAuth) })
+                : { type: 'inherit' };
+            setAuth(rawAuth);
+            setScripts(normalizeScriptsValue(d?.scripts));
+            setHasLocalDraft(false);
+            setDirty(false);
+            setRunOverrides(false);
+            userEditedRef.current = false;
+            loadedIdRef.current = targetId;
+            loadedVersionRef.current = d?.version;
+        },
+        [projectId, actorKey, canEdit],
+    );
 
     // Only hydrate when switching to a DIFFERENT request OR when clean detail finishes loading!
     useEffect(() => {
         const nextId = detail?.id ?? summary.id;
         if (nextId !== loadedIdRef.current) {
+            draftSnapshotRef.current();
             hydrate(detail, summary);
             setActiveTabState(initialTab ?? 'params');
-        } else if (!dirty && detail && detail.version !== loadedVersionRef.current) {
+        } else if (!dirty && !hasLocalDraft && detail && detail.version !== loadedVersionRef.current) {
             hydrate(detail, summary);
         }
-    }, [detail, summary, dirty, hydrate, initialTab]);
+    }, [detail, summary, dirty, hasLocalDraft, hydrate, initialTab]);
+
+    useEffect(() => {
+        onDirtyChange?.(dirty || hasLocalDraft || runOverrides);
+    }, [dirty, hasLocalDraft, runOverrides, onDirtyChange]);
 
     // Keep restored inner tab if initialTab finishes hydrating after mount
     const prevInitialTabRef = useRef<EditorTab | undefined>(initialTab);
@@ -492,24 +559,104 @@ export function RequestEditor({
         setDirty(true);
     }, [externalPostScriptAppend, canEdit, setActiveTab]);
 
-    // Protect browser reload / tab close when unsaved
+    // Auto-persist working draft per user on device when editing (so reload keeps custom payload without overwriting team!)
+    const draftSnapshotRef = useRef<() => void>(() => undefined);
     useEffect(() => {
-        if (!dirty) return;
-        const handler = (e: BeforeUnloadEvent) => {
+        const reqId = detail?.id ?? summary.id;
+        const canSupportLocalDraft = Boolean(projectId && actorKey && reqId);
+        const persistCurrentDraft = () => {
+            if (!canSupportLocalDraft || !userEditedRef.current || (!dirty && !runOverrides)) return;
+            const cleanPathParams = fromKeyValueRows(pathParamRows)
+                .map((r) => ({ ...r, key: r.key.trim().replace(/^:+/, '') }))
+                .filter((r) => r.key);
+            let draftBody: ApiRequestBody | null = null;
+            if (bodyState.mode === 'none') draftBody = { mode: 'none' };
+            else if (bodyState.mode === 'urlencoded') draftBody = { mode: 'urlencoded', urlencoded: fromKeyValueRows(bodyState.urlencoded) };
+            else if (bodyState.mode === 'formdata') draftBody = { mode: 'formdata', formdata: fromKeyValueRows(bodyState.formdata) };
+            else if (bodyState.mode === 'graphql') draftBody = { mode: 'graphql', graphql: { query: bodyState.gqlQuery, variables: bodyState.gqlVars } };
+            else draftBody = { mode: 'raw', language: bodyState.language, raw: bodyState.raw };
+
+            writeLocalRequestDraft(projectId, actorKey, reqId, {
+                name,
+                method,
+                url,
+                headers: fromKeyValueRows(headerRows),
+                queryParams: fromKeyValueRows(paramRows),
+                pathParams: cleanPathParams,
+                body: draftBody,
+                auth,
+                scripts,
+                timeoutMs,
+                followRedirects,
+                baseVersion: detail?.version,
+                updatedAt: Date.now(),
+            });
+            setHasLocalDraft(true);
+        };
+        draftSnapshotRef.current = persistCurrentDraft;
+        if (!canSupportLocalDraft || !userEditedRef.current || (!dirty && !runOverrides)) return;
+        const timer = setTimeout(persistCurrentDraft, 250);
+        return () => clearTimeout(timer);
+    }, [
+        projectId,
+        actorKey,
+        detail?.id,
+        detail?.version,
+        summary.id,
+        dirty,
+        runOverrides,
+        name,
+        method,
+        url,
+        headerRows,
+        paramRows,
+        pathParamRows,
+        bodyState,
+        auth,
+        scripts,
+        timeoutMs,
+        followRedirects,
+    ]);
+
+    // Flush local draft cleanly on reload / tab hide (no browser warning needed when local draft is persisted!)
+    useEffect(() => {
+        const hasPersistedDraftMode = Boolean(projectId && actorKey);
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (!dirty && !runOverrides) return;
+            if (hasPersistedDraftMode) {
+                draftSnapshotRef.current();
+                return;
+            }
             e.preventDefault();
             e.returnValue = '';
         };
-        window.addEventListener('beforeunload', handler);
-        return () => window.removeEventListener('beforeunload', handler);
-    }, [dirty]);
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => {
+            draftSnapshotRef.current();
+            window.removeEventListener('beforeunload', onBeforeUnload);
+        };
+    }, [projectId, actorKey, dirty, runOverrides]);
 
     const markDirty = () => {
+        userEditedRef.current = true;
         if (canEdit) setDirty(true);
     };
 
     const markParamsTouched = () => {
+        userEditedRef.current = true;
         if (canEdit) setDirty(true);
         else if (canExecute) setRunOverrides(true);
+    };
+
+    const handleResetDraft = () => {
+        const reqId = detail?.id ?? summary.id;
+        clearLocalRequestDraft(projectId, actorKey, reqId);
+        setHasLocalDraft(false);
+        setDirty(false);
+        setRunOverrides(false);
+        userEditedRef.current = false;
+        hydrate(detail, summary, { ignoreDraft: true });
+        toast.info('Reset to team saved version');
     };
 
     const handleUrlInputChange = (nextUrl: string) => {
@@ -631,12 +778,15 @@ export function RequestEditor({
                 expectedVersion: detail?.version,
             };
             await onSave(payload);
+            clearLocalRequestDraft(projectId, actorKey, detail?.id ?? summary.id);
+            setHasLocalDraft(false);
             setDirty(false);
             setRunOverrides(false);
+            userEditedRef.current = false;
         } finally {
             setSaving(false);
         }
-    }, [canEdit, saving, bodyState, name, summary.name, method, url, headerRows, paramRows, pathParamRows, auth, scripts, detail?.version, onSave, toast]);
+    }, [canEdit, saving, bodyState, name, summary.name, summary.id, method, url, headerRows, paramRows, pathParamRows, auth, scripts, detail?.id, detail?.version, projectId, actorKey, onSave, toast]);
 
     const handleSend = useCallback(() => {
         if (!canExecute) return;
@@ -805,9 +955,12 @@ export function RequestEditor({
                         aria-label="Request name"
                         className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded px-1 -ml-1 truncate"
                     />
-                    {dirty && (
-                        <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                            Unsaved
+                    {(dirty || hasLocalDraft || runOverrides) && (
+                        <span
+                            className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                            title="Your local changes are saved on your device only — teammates won't see them until you click Save"
+                        >
+                            {hasLocalDraft ? 'Local draft' : 'Unsaved'}
                         </span>
                     )}
                     {detail?.version && (
@@ -816,6 +969,18 @@ export function RequestEditor({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                    {(dirty || hasLocalDraft || runOverrides) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleResetDraft}
+                            title="Discard your local draft and restore the team's saved version"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                            Reset
+                        </Button>
+                    )}
                     {onCopyCurl && (
                         <Button type="button" variant="outline" size="sm" onClick={onCopyCurl} title="Copy as cURL">
                             <Terminal className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
@@ -828,7 +993,14 @@ export function RequestEditor({
                         </Button>
                     )}
                     {canEdit && (
-                        <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving || !dirty}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleSave}
+                            disabled={saving || !dirty}
+                            title="Save changes to shared request for the whole team"
+                        >
                             <Save className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                             {saving ? 'Saving...' : 'Save'}
                         </Button>

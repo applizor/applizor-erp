@@ -40,6 +40,15 @@ import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import { useApiWorkspaceSession } from '@/hooks/useApiWorkspaceSession';
 import {
+    API_LOCAL_OVERRIDES_EVENT,
+    clearLocalEnvOverride,
+    clearLocalRequestDraft,
+    getLocalColOverrides,
+    getLocalEnvOverrides,
+    resolveEffectiveVariables,
+    setLocalEnvOverridesBatch,
+} from '@/lib/api/api-local-overrides';
+import {
     API_IMPORT_MAX_BYTES,
     apiErrorDetails,
     apiErrorMessage,
@@ -139,6 +148,7 @@ function ProjectApiWorkspaceContent() {
         [],
     );
     const {
+        actorKey,
         selection,
         openRequestTabs,
         selectedEnvId,
@@ -192,7 +202,14 @@ function ProjectApiWorkspaceContent() {
         >
     >({});
     const [sessionVars, setSessionVars] = useState<Record<string, string>>({});
+    const [localVarTick, setLocalVarTick] = useState(0);
     const [postScriptAppend, setPostScriptAppend] = useState<{ seq: number; code: string } | null>(null);
+
+    useEffect(() => {
+        const bump = () => setLocalVarTick((t) => t + 1);
+        window.addEventListener(API_LOCAL_OVERRIDES_EVENT, bump);
+        return () => window.removeEventListener(API_LOCAL_OVERRIDES_EVENT, bump);
+    }, []);
 
     // History state
     const [historyEntries, setHistoryEntries] = useState<ApiHistoryEntry[]>([]);
@@ -380,16 +397,7 @@ function ProjectApiWorkspaceContent() {
             if (activeTab !== 'workbench') handleTabChange('workbench');
             return;
         }
-        if (editorDirty && selection?.kind === 'request') {
-            const ok = await confirm({
-                title: 'Unsaved changes',
-                message: 'You have unsaved edits in the current request. Discard them and switch?',
-                confirmText: 'Discard & Switch',
-                type: 'danger',
-            });
-            if (!ok) return;
-            setEditorDirty(false);
-        }
+        // Device-local drafts auto-persist per user & requestId on switch, so no destructive confirm is needed.
         const resolvedMeta =
             meta ??
             (next?.kind === 'request'
@@ -404,15 +412,29 @@ function ProjectApiWorkspaceContent() {
 
     const handleCloseRequestTab = async (tabId: string) => {
         const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
-        if (isClosingActive && editorDirty) {
+        const hasSavedDraft = Boolean(
+            (isClosingActive && editorDirty) ||
+            (typeof window !== 'undefined' &&
+                Boolean(
+                    (() => {
+                        try {
+                            return localStorage.getItem(`api_req_draft:v1:${projectId}:${actorKey}:${tabId}`);
+                        } catch {
+                            return null;
+                        }
+                    })(),
+                )),
+        );
+        if (hasSavedDraft) {
             const ok = await confirm({
-                title: 'Unsaved changes',
-                message: 'Discard unsaved edits and close this tab?',
+                title: 'Discard local draft?',
+                message: 'This request has unsaved local edits on your device. Discard them and close this tab?',
                 confirmText: 'Discard & Close',
                 type: 'danger',
             });
             if (!ok) return;
-            setEditorDirty(false);
+            clearLocalRequestDraft(projectId, actorKey, tabId);
+            if (isClosingActive) setEditorDirty(false);
         }
         closeTab(tabId);
     };
@@ -420,13 +442,12 @@ function ProjectApiWorkspaceContent() {
     const handleCloseAllRequestTabs = async () => {
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
-                title: 'Unsaved changes',
-                message: 'Discard unsaved edits and close all open tabs?',
-                confirmText: 'Discard & Close All',
-                type: 'danger',
+                title: 'Close all open tabs?',
+                message: 'Close all open tabs? Unsaved local drafts can be restored anytime or reset from the toolbar.',
+                confirmText: 'Close All',
+                type: 'warning',
             });
             if (!ok) return;
-            setEditorDirty(false);
         }
         closeAllTabs();
     };
@@ -444,17 +465,40 @@ function ProjectApiWorkspaceContent() {
         [caps]
     );
 
+    const localEnvOverrides = useMemo(() => {
+        void localVarTick;
+        return getLocalEnvOverrides(projectId, actorKey, selectedEnv?.id);
+    }, [projectId, actorKey, selectedEnv?.id, localVarTick]);
+
+    const localEnvCount = Object.keys(localEnvOverrides).length;
+
     const envVarMap = useMemo(() => {
-        const map: Record<string, string> = {};
+        void localVarTick;
+        const baseEnv: Record<string, string> = {};
         if (selectedEnv) {
             for (const v of environmentVariables(selectedEnv)) {
                 if (v.enabled !== false && v.key && !v.secret) {
-                    map[v.key] = v.value;
+                    baseEnv[v.key] = v.value;
                 }
             }
         }
-        return { ...map, ...sessionVars };
-    }, [selectedEnv, sessionVars]);
+        const nonSecretLocalEnv: typeof localEnvOverrides = {};
+        for (const [k, ov] of Object.entries(localEnvOverrides)) {
+            if (!ov.secret) nonSecretLocalEnv[k] = ov;
+        }
+        const baseCol: Record<string, string> = {};
+        for (const v of requestDetail?.collectionVariables ?? []) {
+            if (v && v.enabled !== false && v.key && !v.secret) {
+                baseCol[v.key] = v.value ?? '';
+            }
+        }
+        const rawLocalCol = getLocalColOverrides(projectId, actorKey, requestDetail?.collectionId);
+        const nonSecretLocalCol: typeof rawLocalCol = {};
+        for (const [k, ov] of Object.entries(rawLocalCol)) {
+            if (!ov.secret) nonSecretLocalCol[k] = ov;
+        }
+        return resolveEffectiveVariables(baseEnv, nonSecretLocalEnv, baseCol, nonSecretLocalCol, sessionVars);
+    }, [projectId, actorKey, selectedEnv, localEnvOverrides, requestDetail?.collectionId, requestDetail?.collectionVariables, sessionVars, localVarTick]);
 
     // Execution (dual mode + Postman pre/post script sandbox + AbortController + sequence guard!)
     const runExecute = useCallback(
@@ -504,6 +548,8 @@ function ProjectApiWorkspaceContent() {
                 );
 
                 const res = await orchestrateApiExecution({
+                    projectId,
+                    actorKey,
                     mode: args.mode,
                     requestId: args.requestId,
                     requestName: activeReq?.name ?? foundInTree?.request.name ?? 'Request',
@@ -532,6 +578,7 @@ function ProjectApiWorkspaceContent() {
                         setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
                     },
                     onSessionVarsUpdated: (nextSess) => setSessionVars(nextSess),
+                    onLocalOverridesChanged: () => setLocalVarTick((t) => t + 1),
                 });
 
                 if (execSeqRef.current !== seq) return;
@@ -577,6 +624,7 @@ function ProjectApiWorkspaceContent() {
         if (selection?.kind !== 'request') return;
         const deletedId = selection.id;
         await apiWorkspaceApi.deleteRequest(deletedId);
+        clearLocalRequestDraft(projectId, actorKey, deletedId);
         removeSelectionAndTabIfDeleted('request', deletedId);
         setRequestDetail(null);
         toast.success('Request deleted');
@@ -930,18 +978,81 @@ function ProjectApiWorkspaceContent() {
                                 <div className="fixed inset-0 z-30" onClick={() => setEnvQuickLookOpen(false)} />
                                 <div className="absolute right-0 top-10 z-40 w-72 rounded-xl border border-white bg-white/[0.97] p-3.5 shadow-[var(--shadow-modal)] text-xs space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="font-semibold text-slate-900 truncate">{selectedEnv.name}</span>
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            <span className="font-semibold text-slate-900 truncate">{selectedEnv.name}</span>
+                                            {localEnvCount > 0 && (
+                                                <span className="shrink-0 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                                                    {localEnvCount} local
+                                                </span>
+                                            )}
+                                        </div>
                                         <button type="button" onClick={() => setEnvQuickLookOpen(false)} aria-label="Close" className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                                             <X className="h-3.5 w-3.5" />
                                         </button>
                                     </div>
-                                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-900/[0.06]">
-                                        {environmentVariables(selectedEnv).map((v) => (
-                                            <div key={v.key} className="py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]">
-                                                <span className="font-semibold text-slate-800 truncate">{v.key}</span>
-                                                <span className="text-slate-500 truncate">{v.secret ? '••••••' : v.value}</span>
-                                            </div>
-                                        ))}
+                                    <div className="max-h-56 overflow-y-auto divide-y divide-slate-900/[0.06]">
+                                        {(() => {
+                                            const sharedList = environmentVariables(selectedEnv);
+                                            const sharedKeys = new Set(sharedList.map((v) => v.key));
+                                            const merged = [
+                                                ...sharedList.map((v) => ({
+                                                    key: v.key,
+                                                    secret: Boolean(v.secret || localEnvOverrides[v.key]?.secret),
+                                                    value: v.value,
+                                                    local: localEnvOverrides[v.key],
+                                                })),
+                                                ...Object.entries(localEnvOverrides)
+                                                    .filter(([k]) => !sharedKeys.has(k))
+                                                    .map(([k, ov]) => ({
+                                                        key: k,
+                                                        secret: Boolean(ov.secret),
+                                                        value: '',
+                                                        local: ov,
+                                                    })),
+                                            ];
+                                            if (merged.length === 0) {
+                                                return <p className="py-2 text-slate-400 text-[11px]">No variables defined yet</p>;
+                                            }
+                                            return merged.map((item) => {
+                                                const display = item.local
+                                                    ? item.local.unset
+                                                        ? '(unset locally)'
+                                                        : item.secret
+                                                          ? '•••••• (local)'
+                                                          : item.local.value || '(empty)'
+                                                    : item.secret
+                                                      ? '••••••'
+                                                      : item.value || '(empty)';
+                                                return (
+                                                    <div key={item.key} className="py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]">
+                                                        <div className="flex items-center gap-1 min-w-0">
+                                                            <span className="font-semibold text-slate-800 truncate">{item.key}</span>
+                                                            {item.local && (
+                                                                <span className="shrink-0 rounded bg-emerald-50 px-1 py-0.5 text-[9px] font-sans font-semibold text-emerald-700">
+                                                                    Local
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-1 min-w-0">
+                                                            <span className={item.local ? 'text-emerald-700 truncate max-w-[125px]' : 'text-slate-500 truncate max-w-[135px]'}>
+                                                                {display}
+                                                            </span>
+                                                            {item.local && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => clearLocalEnvOverride(projectId, actorKey, selectedEnv.id, item.key)}
+                                                                    title="Reset to team shared value"
+                                                                    aria-label={`Reset ${item.key} to shared`}
+                                                                    className="text-slate-400 hover:text-rose-600"
+                                                                >
+                                                                    <X className="h-3 w-3" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            });
+                                        })()}
                                     </div>
                                 </div>
                             </>
@@ -1061,6 +1172,9 @@ function ProjectApiWorkspaceContent() {
                         {selection?.kind === 'request' && foundReq && (
                             <>
                                 <RequestEditor
+                                    key={foundReq.request.id}
+                                    projectId={projectId}
+                                    actorKey={actorKey}
                                     summary={foundReq.request}
                                     detail={requestDetail?.id === foundReq.request.id ? requestDetail : null}
                                     loading={requestLoading}
@@ -1099,6 +1213,10 @@ function ProjectApiWorkspaceContent() {
                                             set: entries,
                                         });
                                         setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                                    }}
+                                    onSaveLocalVariables={(envId, entries) => {
+                                        setLocalEnvOverridesBatch(projectId, actorKey, envId, entries);
+                                        setLocalVarTick((t) => t + 1);
                                     }}
                                     onAppendPostScript={(code) => {
                                         setPostScriptAppend({ seq: Date.now(), code });
@@ -1281,6 +1399,7 @@ function ProjectApiWorkspaceContent() {
                 <EnvironmentPanel
                     projectId={projectId}
                     surface="staff"
+                    actorKey={actorKey}
                     environments={environments}
                     selectedEnvId={selectedEnvId}
                     onSelectEnv={setSelectedEnvId}

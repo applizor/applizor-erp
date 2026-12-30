@@ -400,6 +400,7 @@ export function useApiWorkspaceSession({
     );
 
     return {
+        actorKey,
         selection,
         openRequestTabs,
         selectedEnvId,

@@ -25,6 +25,14 @@ import { useTheme } from '@/context/ThemeContext';
 import { getPortalActor } from '@/lib/portal-access';
 import { useApiWorkspaceSession } from '@/hooks/useApiWorkspaceSession';
 import {
+    API_LOCAL_OVERRIDES_EVENT,
+    clearLocalRequestDraft,
+    getLocalColOverrides,
+    getLocalEnvOverrides,
+    resolveEffectiveVariables,
+    setLocalEnvOverridesBatch,
+} from '@/lib/api/api-local-overrides';
+import {
     apiErrorDetails,
     apiErrorMessage,
     environmentVariables,
@@ -119,6 +127,7 @@ function PortalProjectApiWorkspaceContent() {
         [],
     );
     const {
+        actorKey,
         selection,
         openRequestTabs,
         selectedEnvId,
@@ -169,7 +178,14 @@ function PortalProjectApiWorkspaceContent() {
         >
     >({});
     const [sessionVars, setSessionVars] = useState<Record<string, string>>({});
+    const [localVarTick, setLocalVarTick] = useState(0);
     const [postScriptAppend, setPostScriptAppend] = useState<{ seq: number; code: string } | null>(null);
+
+    useEffect(() => {
+        const bump = () => setLocalVarTick((t) => t + 1);
+        window.addEventListener(API_LOCAL_OVERRIDES_EVENT, bump);
+        return () => window.removeEventListener(API_LOCAL_OVERRIDES_EVENT, bump);
+    }, []);
 
     const [historyEntries, setHistoryEntries] = useState<ApiHistoryEntry[]>([]);
     const [historyTotal, setHistoryTotal] = useState(0);
@@ -327,16 +343,7 @@ function PortalProjectApiWorkspaceContent() {
             if (activeTab !== 'workbench') handleTabChange('workbench');
             return;
         }
-        if (editorDirty && selection?.kind === 'request') {
-            const ok = await confirm({
-                title: 'Unsaved changes',
-                message: 'Discard unsaved edits in this request?',
-                confirmText: 'Discard',
-                type: 'danger',
-            });
-            if (!ok) return;
-            setEditorDirty(false);
-        }
+        // Device-local drafts auto-persist per user & requestId on switch.
         const resolvedMeta =
             meta ??
             (next?.kind === 'request'
@@ -351,15 +358,29 @@ function PortalProjectApiWorkspaceContent() {
 
     const handleCloseRequestTab = async (tabId: string) => {
         const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
-        if (isClosingActive && editorDirty) {
+        const hasSavedDraft = Boolean(
+            (isClosingActive && editorDirty) ||
+            (typeof window !== 'undefined' &&
+                Boolean(
+                    (() => {
+                        try {
+                            return localStorage.getItem(`api_req_draft:v1:${projectId}:${actorKey}:${tabId}`);
+                        } catch {
+                            return null;
+                        }
+                    })(),
+                )),
+        );
+        if (hasSavedDraft) {
             const ok = await confirm({
-                title: 'Unsaved changes',
-                message: 'Discard unsaved edits and close this tab?',
+                title: 'Discard local draft?',
+                message: 'This request has unsaved local edits on your device. Discard them and close this tab?',
                 confirmText: 'Discard & Close',
                 type: 'danger',
             });
             if (!ok) return;
-            setEditorDirty(false);
+            clearLocalRequestDraft(projectId, actorKey, tabId);
+            if (isClosingActive) setEditorDirty(false);
         }
         closeTab(tabId);
     };
@@ -367,13 +388,12 @@ function PortalProjectApiWorkspaceContent() {
     const handleCloseAllRequestTabs = async () => {
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
-                title: 'Unsaved changes',
-                message: 'Discard unsaved edits and close all open tabs?',
-                confirmText: 'Discard & Close All',
-                type: 'danger',
+                title: 'Close all open tabs?',
+                message: 'Close all open tabs? Unsaved local drafts stay saved on this device until reset.',
+                confirmText: 'Close All',
+                type: 'warning',
             });
             if (!ok) return;
-            setEditorDirty(false);
         }
         closeAllTabs();
     };
@@ -391,15 +411,36 @@ function PortalProjectApiWorkspaceContent() {
         [caps]
     );
 
+    const localEnvOverrides = useMemo(() => {
+        void localVarTick;
+        return getLocalEnvOverrides(projectId, actorKey, selectedEnv?.id);
+    }, [projectId, actorKey, selectedEnv?.id, localVarTick]);
+
     const envVarMap = useMemo(() => {
-        const map: Record<string, string> = {};
+        void localVarTick;
+        const baseEnv: Record<string, string> = {};
         if (selectedEnv) {
             for (const v of environmentVariables(selectedEnv)) {
-                if (v.enabled !== false && v.key && !v.secret) map[v.key] = v.value;
+                if (v.enabled !== false && v.key && !v.secret) baseEnv[v.key] = v.value;
             }
         }
-        return { ...map, ...sessionVars };
-    }, [selectedEnv, sessionVars]);
+        const nonSecretLocalEnv: typeof localEnvOverrides = {};
+        for (const [k, ov] of Object.entries(localEnvOverrides)) {
+            if (!ov.secret) nonSecretLocalEnv[k] = ov;
+        }
+        const baseCol: Record<string, string> = {};
+        for (const v of requestDetail?.collectionVariables ?? []) {
+            if (v && v.enabled !== false && v.key && !v.secret) {
+                baseCol[v.key] = v.value ?? '';
+            }
+        }
+        const rawLocalCol = getLocalColOverrides(projectId, actorKey, requestDetail?.collectionId);
+        const nonSecretLocalCol: typeof rawLocalCol = {};
+        for (const [k, ov] of Object.entries(rawLocalCol)) {
+            if (!ov.secret) nonSecretLocalCol[k] = ov;
+        }
+        return resolveEffectiveVariables(baseEnv, nonSecretLocalEnv, baseCol, nonSecretLocalCol, sessionVars);
+    }, [projectId, actorKey, selectedEnv, localEnvOverrides, requestDetail?.collectionId, requestDetail?.collectionVariables, sessionVars, localVarTick]);
 
     const runExecute = useCallback(
         async (args: any) => {
@@ -433,6 +474,8 @@ function PortalProjectApiWorkspaceContent() {
                 );
 
                 const res = await orchestrateApiExecution({
+                    projectId,
+                    actorKey,
                     mode: args.mode,
                     requestId: args.requestId,
                     requestName: activeReq?.name ?? foundInTree?.request.name ?? 'Request',
@@ -464,6 +507,7 @@ function PortalProjectApiWorkspaceContent() {
                         setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
                     },
                     onSessionVarsUpdated: (nextSess) => setSessionVars(nextSess),
+                    onLocalOverridesChanged: () => setLocalVarTick((t) => t + 1),
                 });
 
                 if (execSeqRef.current !== seq) return;
@@ -681,6 +725,9 @@ function PortalProjectApiWorkspaceContent() {
                         {selection?.kind === 'request' && foundReq && (
                             <>
                                 <RequestEditor
+                                    key={foundReq.request.id}
+                                    projectId={projectId}
+                                    actorKey={actorKey}
                                     summary={foundReq.request}
                                     detail={requestDetail?.id === foundReq.request.id ? requestDetail : null}
                                     loading={requestLoading}
@@ -705,6 +752,7 @@ function PortalProjectApiWorkspaceContent() {
                                         hasApiAccess(foundReq.request.myAccess, 'edit')
                                             ? async () => {
                                                   await portalApiWorkspace.deleteRequest(projectId, foundReq.request.id);
+                                                  clearLocalRequestDraft(projectId, actorKey, foundReq.request.id);
                                                   removeSelectionAndTabIfDeleted('request', foundReq.request.id);
                                                   setRequestDetail(null);
                                                   toast.success('Request deleted');
@@ -733,6 +781,10 @@ function PortalProjectApiWorkspaceContent() {
                                             { set: entries }
                                         );
                                         setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                                    }}
+                                    onSaveLocalVariables={(envId, entries) => {
+                                        setLocalEnvOverridesBatch(projectId, actorKey, envId, entries);
+                                        setLocalVarTick((t) => t + 1);
                                     }}
                                     onAppendPostScript={(code) => {
                                         setPostScriptAppend({ seq: Date.now(), code });
@@ -850,6 +902,7 @@ function PortalProjectApiWorkspaceContent() {
                 <EnvironmentPanel
                     projectId={projectId}
                     surface="portal"
+                    actorKey={actorKey}
                     environments={environments}
                     selectedEnvId={selectedEnvId}
                     onSelectEnv={setSelectedEnvId}

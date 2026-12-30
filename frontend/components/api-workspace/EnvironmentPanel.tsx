@@ -23,10 +23,12 @@ import {
     Lock,
     Pencil,
     Plus,
+    RotateCcw,
     Trash2,
     Upload,
     User,
     Globe,
+    Laptop,
     X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -43,6 +45,15 @@ import {
     type ApiEnvironmentRecord,
     type ApiEnvironmentVariable,
 } from '@/lib/api/api-workspace';
+import {
+    API_LOCAL_OVERRIDES_EVENT,
+    clearAllLocalEnvOverrides,
+    clearLocalEnvOverride,
+    getLocalEnvOverrides,
+    setLocalEnvOverridesBatch,
+    type LocalEnvVarOverride,
+} from '@/lib/api/api-local-overrides';
+import { getCurrentApiActorKey } from '@/lib/api/api-workspace-session';
 import { portalApiWorkspace } from '@/lib/api/api-workspace-portal';
 
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -92,6 +103,7 @@ interface EnvironmentPanelProps {
     canCreatePersonalEnv?: boolean;
     currentUserId?: string;
     currentClientMemberId?: string;
+    actorKey?: string;
 }
 
 export function EnvironmentPanel({
@@ -107,11 +119,13 @@ export function EnvironmentPanel({
     canCreatePersonalEnv = true,
     currentUserId,
     currentClientMemberId,
+    actorKey,
 }: EnvironmentPanelProps) {
     const toast = useToast();
     const { confirm } = useConfirm();
     const isPortal = surface === 'portal';
     const importRef = useRef<HTMLInputElement>(null);
+    const resolvedActorKey = actorKey || getCurrentApiActorKey();
 
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState<ApiEnvironmentRecord | null>(null);
@@ -122,6 +136,21 @@ export function EnvironmentPanel({
     const [saving, setSaving] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [importing, setImporting] = useState(false);
+
+    // Per-user device-local variable overrides state
+    const [localTick, setLocalTick] = useState(0);
+    const [localEditKey, setLocalEditKey] = useState<string | null>(null);
+    const [localEditValue, setLocalEditValue] = useState('');
+    const [localAddOpen, setLocalAddOpen] = useState(false);
+    const [localNewKey, setLocalNewKey] = useState('');
+    const [localNewVal, setLocalNewVal] = useState('');
+    const [localNewSecret, setLocalNewSecret] = useState(false);
+
+    useEffect(() => {
+        const bump = () => setLocalTick((t) => t + 1);
+        window.addEventListener(API_LOCAL_OVERRIDES_EVENT, bump);
+        return () => window.removeEventListener(API_LOCAL_OVERRIDES_EVENT, bump);
+    }, []);
 
     // Ensure selectedEnvId doesn't point to a deleted env
     useEffect(() => {
@@ -339,6 +368,64 @@ export function EnvironmentPanel({
     const personalEnvs = environments.filter((e) => e.scope === 'personal');
     const selectedEnv = environments.find((e) => e.id === selectedEnvId) ?? null;
 
+    const selectedLocalOverrides: Record<string, LocalEnvVarOverride> = React.useMemo(() => {
+        void localTick;
+        if (!selectedEnv) return {};
+        return getLocalEnvOverrides(projectId, resolvedActorKey, selectedEnv.id);
+    }, [projectId, resolvedActorKey, selectedEnv, localTick]);
+
+    const selectedLocalCount = Object.keys(selectedLocalOverrides).length;
+
+    const mergedEnvRows = React.useMemo(() => {
+        if (!selectedEnv) return [];
+        const base = environmentVariables(selectedEnv);
+        const byKey = new Map<string, ApiEnvironmentVariable>();
+        for (const v of base) {
+            if (v.key) byKey.set(v.key, v);
+        }
+        const rowsList: Array<{
+            key: string;
+            sharedVar: ApiEnvironmentVariable | null;
+            localOverride: LocalEnvVarOverride | null;
+        }> = base.map((v) => ({
+            key: v.key,
+            sharedVar: v,
+            localOverride: selectedLocalOverrides[v.key] ?? null,
+        }));
+        for (const [k, ov] of Object.entries(selectedLocalOverrides)) {
+            if (!byKey.has(k)) {
+                rowsList.push({ key: k, sharedVar: null, localOverride: ov });
+            }
+        }
+        return rowsList;
+    }, [selectedEnv, selectedLocalOverrides]);
+
+    const handleSaveLocalInline = (key: string, value: string, secret = false) => {
+        if (!selectedEnv) return;
+        setLocalEnvOverridesBatch(projectId, resolvedActorKey, selectedEnv.id, [{ key, value, secret }]);
+        setLocalEditKey(null);
+        setLocalEditValue('');
+        toast.success(`Saved local override for "${key}" on this device`);
+    };
+
+    const handleAddLocalVar = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedEnv) return;
+        const k = localNewKey.trim();
+        if (!k || !ENV_KEY_PATTERN.test(k)) {
+            toast.error('Enter a valid variable key (letters, digits, underscores)');
+            return;
+        }
+        setLocalEnvOverridesBatch(projectId, resolvedActorKey, selectedEnv.id, [
+            { key: k, value: localNewVal, secret: localNewSecret },
+        ]);
+        setLocalAddOpen(false);
+        setLocalNewKey('');
+        setLocalNewVal('');
+        setLocalNewSecret(false);
+        toast.success(`Local variable "${k}" saved on your device`);
+    };
+
     return (
         <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -493,7 +580,32 @@ export function EnvironmentPanel({
                                         {canModifyEnv(selectedEnv) && (
                                             <Button type="button" variant="outline" size="sm" onClick={() => openEdit(selectedEnv)}>
                                                 <Pencil className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                                                Edit
+                                                {selectedEnv.scope === 'personal' ? 'Edit' : 'Edit Team Defaults'}
+                                            </Button>
+                                        )}
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setLocalAddOpen((v) => !v)}
+                                            title="Add a device-only variable or credential override (private to you)"
+                                        >
+                                            <Laptop className="h-3.5 w-3.5 mr-1 text-emerald-600" aria-hidden="true" />
+                                            + Local Override
+                                        </Button>
+                                        {selectedLocalCount > 0 && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => {
+                                                    clearAllLocalEnvOverrides(projectId, resolvedActorKey, selectedEnv.id);
+                                                    toast.success('Cleared all local overrides for this environment');
+                                                }}
+                                                title="Reset all local device values back to shared defaults"
+                                            >
+                                                <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                                Reset Local ({selectedLocalCount})
                                             </Button>
                                         )}
                                         <Button
@@ -533,28 +645,170 @@ export function EnvironmentPanel({
                                     </div>
                                 </div>
 
-                                {environmentVariables(selectedEnv).length === 0 ? (
+                                {selectedEnv.scope !== 'personal' && (
+                                    <div className="rounded-lg border border-blue-200/80 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900 flex flex-wrap items-center justify-between gap-2">
+                                        <span>
+                                            <strong>Multi-user safe:</strong> Team defaults live on the server, while your{' '}
+                                            <strong>Local Overrides</strong> &amp; script tokens (<code className="font-mono">pm.environment.set</code>) stay private on your device — other members won&apos;t be affected.
+                                        </span>
+                                        {selectedLocalCount > 0 && (
+                                            <span className="shrink-0 rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                                {selectedLocalCount} local active
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+
+                                {localAddOpen && (
+                                    <form
+                                        onSubmit={handleAddLocalVar}
+                                        className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 grid grid-cols-1 sm:grid-cols-[1fr_1.4fr_auto_auto] gap-2 items-center"
+                                    >
+                                        <input
+                                            value={localNewKey}
+                                            onChange={(e) => setLocalNewKey(e.target.value)}
+                                            placeholder="Key (e.g. username, token)"
+                                            className="ent-input w-full text-xs font-mono"
+                                            autoFocus
+                                        />
+                                        <input
+                                            type={localNewSecret ? 'password' : 'text'}
+                                            autoComplete="new-password"
+                                            value={localNewVal}
+                                            onChange={(e) => setLocalNewVal(e.target.value)}
+                                            placeholder="My local value on this device"
+                                            className="ent-input w-full text-xs font-mono"
+                                        />
+                                        <label className="inline-flex items-center gap-1 text-[11px] text-slate-700 cursor-pointer whitespace-nowrap">
+                                            <input
+                                                type="checkbox"
+                                                checked={localNewSecret}
+                                                onChange={(e) => setLocalNewSecret(e.target.checked)}
+                                                className="rounded border-slate-300"
+                                            />
+                                            Mask
+                                        </label>
+                                        <div className="flex items-center gap-1.5 justify-end">
+                                            <Button type="submit" size="sm">Save Local</Button>
+                                            <Button type="button" variant="outline" size="sm" onClick={() => setLocalAddOpen(false)}>
+                                                Cancel
+                                            </Button>
+                                        </div>
+                                    </form>
+                                )}
+
+                                {mergedEnvRows.length === 0 ? (
                                     <p className="text-xs text-slate-500 py-6 text-center">
-                                        No variables yet. Click Edit to add <code className="font-mono">baseUrl</code>, API keys, etc.
+                                        No variables yet. Click Edit to add team defaults or <strong>+ Local Override</strong> for device-only credentials.
                                     </p>
                                 ) : (
                                     <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                                        {environmentVariables(selectedEnv).map((v) => (
-                                            <div key={v.key} className="grid grid-cols-1 sm:grid-cols-[1fr_1.4fr] gap-2 p-2.5 text-xs items-center">
-                                                <div className="flex items-center gap-1.5 min-w-0">
-                                                    <span className={`font-mono font-semibold truncate ${v.enabled === false ? 'line-through text-slate-400' : 'text-slate-900'}`}>
-                                                        {v.key}
-                                                    </span>
-                                                    {v.secret && <Lock className="h-3 w-3 text-amber-600 shrink-0" aria-label="Secret" />}
-                                                    {v.enabled === false && (
-                                                        <span className="text-[11px] text-slate-400">(disabled)</span>
-                                                    )}
+                                        {mergedEnvRows.map(({ key, sharedVar, localOverride }) => {
+                                            const isEditingThisLocal = localEditKey === key;
+                                            const isSecret = Boolean(sharedVar?.secret || localOverride?.secret);
+                                            const sharedDisplay = !sharedVar
+                                                ? '— (local only)'
+                                                : sharedVar.secret
+                                                  ? sharedVar.hasValue
+                                                      ? '•••••••••• (encrypted)'
+                                                      : '(empty)'
+                                                  : sharedVar.value || '(empty)';
+                                            return (
+                                                <div key={key} className="grid grid-cols-1 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-2 p-2.5 text-xs items-center">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span className={`font-mono font-semibold truncate ${sharedVar?.enabled === false && !localOverride ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                                                            {key}
+                                                        </span>
+                                                        {isSecret && <Lock className="h-3 w-3 text-amber-600 shrink-0" aria-label="Secret" />}
+                                                        {localOverride && (
+                                                            <span className="shrink-0 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                                                                {localOverride.unset ? 'Unset locally' : 'Local'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="font-mono text-[11px] text-slate-500 truncate" title={`Team shared: ${sharedDisplay}`}>
+                                                        <span className="text-[10px] text-slate-400 mr-1">Shared:</span>
+                                                        {sharedDisplay}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        {isEditingThisLocal ? (
+                                                            <form
+                                                                className="flex items-center gap-1"
+                                                                onSubmit={(e) => {
+                                                                    e.preventDefault();
+                                                                    handleSaveLocalInline(key, localEditValue, isSecret);
+                                                                }}
+                                                            >
+                                                                <input
+                                                                    type={isSecret ? 'password' : 'text'}
+                                                                    autoComplete="new-password"
+                                                                    value={localEditValue}
+                                                                    onChange={(e) => setLocalEditValue(e.target.value)}
+                                                                    placeholder="Local value..."
+                                                                    className="ent-input h-7 w-full text-[11px] font-mono"
+                                                                    autoFocus
+                                                                />
+                                                                <Button type="submit" size="sm" className="!h-7 !px-2 text-[11px]">Save</Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="!h-7 !px-2 text-[11px]"
+                                                                    onClick={() => setLocalEditKey(null)}
+                                                                >
+                                                                    <X className="h-3 w-3" />
+                                                                </Button>
+                                                            </form>
+                                                        ) : localOverride ? (
+                                                            <span className="font-mono text-[11px] text-emerald-800 font-medium truncate block">
+                                                                {localOverride.unset
+                                                                    ? '(unset on this device)'
+                                                                    : isSecret
+                                                                      ? '•••••••••• (local)'
+                                                                      : localOverride.value || '(empty)'}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[11px] text-slate-400 italic">Using shared value</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        {!isEditingThisLocal && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setLocalEditKey(key);
+                                                                    setLocalEditValue(
+                                                                        localOverride && !localOverride.unset
+                                                                            ? localOverride.value
+                                                                            : sharedVar && !sharedVar.secret
+                                                                              ? sharedVar.value
+                                                                              : ''
+                                                                    );
+                                                                }}
+                                                                className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                                                title="Override locally on this device only"
+                                                            >
+                                                                Set Local
+                                                            </button>
+                                                        )}
+                                                        {localOverride && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    clearLocalEnvOverride(projectId, resolvedActorKey, selectedEnv.id, key);
+                                                                    toast.success(`Reset "${key}" to shared value`);
+                                                                }}
+                                                                aria-label={`Reset local override for ${key}`}
+                                                                title="Reset local override back to team shared default"
+                                                                className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+                                                            >
+                                                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
-                                                <div className="font-mono text-slate-600 truncate">
-                                                    {v.secret ? (v.hasValue ? '•••••••••• (encrypted)' : '(empty)') : v.value || '(empty)'}
-                                                </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </>

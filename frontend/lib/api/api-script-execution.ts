@@ -1,14 +1,18 @@
 /**
  * Shared Postman-style Script & Request Execution Orchestrator (Staff & Portal).
  *
- * Lifecycle:
- * 1. Runs inherited Before-request scripts (Collection -> Folder(s) -> Request).
- * 2. Persists pre-request `pm.environment.set/unset` & `pm.collectionVariables.set/unset`
- *    if user holds write permissions, and merges any session/runtime overrides.
- * 3. Sends outbound request (`Server Proxy` or `Browser Direct`).
- * 4. Runs inherited After-response scripts (Collection -> Folder(s) -> Request).
- * 5. Atomically batch-persists post-response `pm.environment.set/unset` & collection vars
- *    via PATCH `/variables` so subsequent API calls immediately read updated tokens/vars!
+ * Multi-user isolation design:
+ * 1. Before sending, merges Shared DB variables with this user's Device-Local Overrides
+ *    (`api-local-overrides.ts`) + session runtime variables:
+ *    Session Vars > Device Local Env Override > Personal/Shared Env > Device Local Collection Override > Collection Shared Vars.
+ * 2. Runs inherited Before-request scripts (Collection -> Folder(s) -> Request).
+ * 3. Persists `pm.environment.set/unset` & `pm.collectionVariables.set/unset`:
+ *    - Personal environments (`scope === 'personal'`): persisted to user's private DB env.
+ *    - Project Shared environments & Collections: ALWAYS written to Device-Local Overrides
+ *      by default so concurrent team members never overwrite each other's tokens/creds!
+ * 4. Sends outbound request (`Server Proxy` with `runtimeVariables` or `Browser Direct`).
+ * 5. Runs inherited After-response scripts and saves extracted vars (e.g. JWT `token`)
+ *    into Device-Local Overrides (or Personal DB env) for immediate use in subsequent APIs.
  */
 
 import type {
@@ -21,10 +25,23 @@ import type {
     ApiScripts,
     ApiVariablePatchInput,
 } from './api-workspace';
+import {
+    applyLocalOverridesMap,
+    buildServerRuntimeOverrides,
+    getLocalColOverrides,
+    getLocalEnvOverrides,
+    resolveEffectiveVariables,
+    setLocalColOverridesBatch,
+    setLocalEnvOverridesBatch,
+    type LocalEnvVarOverride,
+} from './api-local-overrides';
+import { getCurrentApiActorKey } from './api-workspace-session';
 import { executeInBrowser } from './browser-executor';
 import { runPostmanScripts, type ScriptChainEntry, type ScriptExecutionReport } from './postman-script-runner';
 
 export interface OrchestrateExecutionParams {
+    projectId?: string;
+    actorKey?: string;
     mode: 'server' | 'browser';
     requestId?: string;
     requestName: string;
@@ -51,6 +68,7 @@ export interface OrchestrateExecutionParams {
     patchColVariables?: (collectionId: string, patch: ApiVariablePatchInput) => Promise<ApiCollectionDetail>;
     onEnvUpdated?: (updated: ApiEnvironmentRecord) => void;
     onSessionVarsUpdated?: (nextSession: Record<string, string>) => void;
+    onLocalOverridesChanged?: () => void;
 }
 
 function normalizeHeaderRecord(rawHeaders: unknown): Record<string, string> {
@@ -99,92 +117,147 @@ function buildCollectionVarsMap(requestDetail: ApiRequestDetail | null): Record<
     return map;
 }
 
+function applyOverrideLayer(
+    base: Record<string, string>,
+    overrides: Record<string, LocalEnvVarOverride>,
+): Record<string, string> {
+    const out = { ...base };
+    for (const [k, entry] of Object.entries(overrides)) {
+        if (entry.unset) delete out[k];
+        else out[k] = entry.value;
+    }
+    return out;
+}
+
 async function persistScriptVariableChanges(
     report: ScriptExecutionReport,
+    projectId: string | undefined,
+    actorKey: string,
     selectedEnv: ApiEnvironmentRecord | null,
     canModifyEnv: boolean,
-    canEditCollectionVars: boolean,
     collectionId: string | undefined,
+    localEnvMap: Record<string, LocalEnvVarOverride>,
+    localColMap: Record<string, LocalEnvVarOverride>,
     sessionVars: Record<string, string>,
     patchEnvVariables?: (envId: string, patch: ApiVariablePatchInput) => Promise<ApiEnvironmentRecord>,
-    patchColVariables?: (collectionId: string, patch: ApiVariablePatchInput) => Promise<ApiCollectionDetail>,
     onEnvUpdated?: (updated: ApiEnvironmentRecord) => void,
+    onLocalOverridesChanged?: () => void,
 ): Promise<{
+    nextLocalEnv: Record<string, LocalEnvVarOverride>;
+    nextLocalCol: Record<string, LocalEnvVarOverride>;
     nextSessionVars: Record<string, string>;
-    updates: Array<{ key: string; target: 'environment' | 'collection' | 'session'; persisted: boolean }>;
+    updates: Array<{ key: string; target: 'local' | 'environment' | 'collection' | 'session'; persisted: boolean }>;
 }> {
+    let nextLocalEnv = { ...localEnvMap };
+    let nextLocalCol = { ...localColMap };
     const nextSessionVars = { ...sessionVars, ...report.localVars };
-    const updates: Array<{ key: string; target: 'environment' | 'collection' | 'session'; persisted: boolean }> = [];
+    const updates: Array<{ key: string; target: 'local' | 'environment' | 'collection' | 'session'; persisted: boolean }> = [];
+    let touchedLocal = false;
 
     const envEntries = Object.entries(report.envSet);
     const hasEnvChanges = envEntries.length > 0 || report.envUnset.length > 0;
 
     if (hasEnvChanges) {
-        let persisted = false;
-        if (selectedEnv && canModifyEnv && patchEnvVariables) {
+        const isPrivatePersonalEnv = selectedEnv?.scope === 'personal';
+        let persistedPersonal = false;
+
+        // Only write to Postgres directly when the environment is the user's OWN personal env.
+        // Shared project environments NEVER overwrite Postgres from scripts so teammates don't collide!
+        if (selectedEnv && isPrivatePersonalEnv && canModifyEnv && patchEnvVariables) {
             try {
                 const updated = await patchEnvVariables(selectedEnv.id, {
                     set: envEntries.map(([key, value]) => ({ key, value })),
                     unset: report.envUnset,
                 });
                 onEnvUpdated?.(updated);
-                persisted = true;
+                persistedPersonal = true;
             } catch {
-                persisted = false;
+                persistedPersonal = false;
             }
         }
-        for (const [key, value] of envEntries) {
-            if (!persisted) {
+
+        if (persistedPersonal) {
+            for (const [key] of envEntries) {
+                updates.push({ key, target: 'environment', persisted: true });
+            }
+            for (const key of report.envUnset) {
+                updates.push({ key, target: 'environment', persisted: true });
+            }
+        } else if (projectId && selectedEnv?.id) {
+            const setList = envEntries.map(([key, value]) => ({ key, value }));
+            nextLocalEnv = setLocalEnvOverridesBatch(projectId, actorKey, selectedEnv.id, setList, report.envUnset);
+            touchedLocal = true;
+            for (const [key] of envEntries) {
+                updates.push({ key, target: 'local', persisted: true });
+            }
+            for (const key of report.envUnset) {
+                updates.push({ key, target: 'local', persisted: true });
+            }
+        } else {
+            // No environment selected: still persist in session & in-memory local map
+            const setList = envEntries.map(([key, value]) => ({ key, value }));
+            nextLocalEnv = applyLocalOverridesMap(nextLocalEnv, setList, report.envUnset);
+            for (const [key, value] of envEntries) {
                 nextSessionVars[key] = value;
+                updates.push({ key, target: 'session', persisted: false });
             }
-            updates.push({
-                key,
-                target: persisted ? 'environment' : 'session',
-                persisted,
-            });
-        }
-        for (const key of report.envUnset) {
-            if (!persisted) delete nextSessionVars[key];
-            updates.push({
-                key,
-                target: persisted ? 'environment' : 'session',
-                persisted,
-            });
+            for (const key of report.envUnset) {
+                delete nextSessionVars[key];
+                updates.push({ key, target: 'session', persisted: false });
+            }
         }
     }
 
     const colEntries = Object.entries(report.colSet);
     const hasColChanges = colEntries.length > 0 || report.colUnset.length > 0;
     if (hasColChanges) {
-        let colPersisted = false;
-        if (collectionId && canEditCollectionVars && patchColVariables) {
-            try {
-                await patchColVariables(collectionId, {
-                    set: colEntries.map(([key, value]) => ({ key, value })),
-                    unset: report.colUnset,
-                });
-                colPersisted = true;
-            } catch {
-                colPersisted = false;
+        // Collections are always shared; keep script-set collection variables isolated per user/device!
+        if (projectId && collectionId) {
+            const setList = colEntries.map(([key, value]) => ({ key, value }));
+            nextLocalCol = setLocalColOverridesBatch(projectId, actorKey, collectionId, setList, report.colUnset);
+            touchedLocal = true;
+            for (const [key] of colEntries) {
+                updates.push({ key, target: 'local', persisted: true });
             }
-        }
-        for (const [key, value] of colEntries) {
-            if (!colPersisted) nextSessionVars[key] = value;
-            updates.push({
-                key,
-                target: colPersisted ? 'collection' : 'session',
-                persisted: colPersisted,
-            });
+            for (const key of report.colUnset) {
+                updates.push({ key, target: 'local', persisted: true });
+            }
+        } else {
+            for (const [key, value] of colEntries) {
+                nextSessionVars[key] = value;
+                updates.push({ key, target: 'session', persisted: false });
+            }
+            for (const key of report.colUnset) {
+                delete nextSessionVars[key];
+                updates.push({ key, target: 'session', persisted: false });
+            }
         }
     }
 
-    return { nextSessionVars, updates };
+    if (touchedLocal) {
+        onLocalOverridesChanged?.();
+    }
+
+    return { nextLocalEnv, nextLocalCol, nextSessionVars, updates };
 }
 
 export async function orchestrateApiExecution(params: OrchestrateExecutionParams): Promise<ApiExecutionResult> {
-    const colVars = buildCollectionVarsMap(params.requestDetail);
-    let workingEnvVars = { ...params.baseEnvVars };
+    const resolvedActorKey = params.actorKey || getCurrentApiActorKey();
+    const collectionId = params.requestDetail?.collectionId;
+    const baseColVars = buildCollectionVarsMap(params.requestDetail);
+
+    let workingLocalEnv = params.projectId
+        ? getLocalEnvOverrides(params.projectId, resolvedActorKey, params.selectedEnv?.id)
+        : {};
+    let workingLocalCol = params.projectId
+        ? getLocalColOverrides(params.projectId, resolvedActorKey, collectionId)
+        : {};
+
+    let workingSharedEnvVars = { ...params.baseEnvVars };
+    let workingEnvVars = applyOverrideLayer(workingSharedEnvVars, workingLocalEnv);
+    let workingColVars = applyOverrideLayer(baseColVars, workingLocalCol);
     let workingSessionVars = { ...params.sessionVars };
+
     const allLogs: NonNullable<ApiExecutionResult['scriptLogs']> = [];
     const allTests: NonNullable<ApiExecutionResult['testResults']> = [];
     const allUpdates: NonNullable<ApiExecutionResult['envUpdates']> = [];
@@ -203,7 +276,7 @@ export async function orchestrateApiExecution(params: OrchestrateExecutionParams
             phase: 'prerequest',
             scripts: preChain,
             environmentVars: workingEnvVars,
-            collectionVars: colVars,
+            collectionVars: workingColVars,
             runtimeVars: workingSessionVars,
             request: {
                 name: params.requestName,
@@ -223,31 +296,42 @@ export async function orchestrateApiExecution(params: OrchestrateExecutionParams
             effectiveHeaders = preReport.mutatedRequest.headers;
             effectiveBody = preReport.mutatedRequest.body;
         }
-        Object.assign(workingEnvVars, preReport.envSet);
-        for (const k of preReport.envUnset) delete workingEnvVars[k];
+        if (params.selectedEnv?.scope === 'personal') {
+            Object.assign(workingSharedEnvVars, preReport.envSet);
+            for (const k of preReport.envUnset) delete workingSharedEnvVars[k];
+        }
 
         const savedPre = await persistScriptVariableChanges(
             preReport,
+            params.projectId,
+            resolvedActorKey,
             params.selectedEnv,
             params.canModifySelectedEnv,
-            params.canEditCollectionVars,
-            params.requestDetail?.collectionId,
+            collectionId,
+            workingLocalEnv,
+            workingLocalCol,
             workingSessionVars,
             params.patchEnvVariables,
-            params.patchColVariables,
             params.onEnvUpdated,
+            params.onLocalOverridesChanged,
         );
+        workingLocalEnv = savedPre.nextLocalEnv;
+        workingLocalCol = savedPre.nextLocalCol;
         workingSessionVars = savedPre.nextSessionVars;
+        workingEnvVars = applyOverrideLayer(workingSharedEnvVars, workingLocalEnv);
+        workingColVars = applyOverrideLayer(baseColVars, workingLocalCol);
         allUpdates.push(...savedPre.updates);
         params.onSessionVarsUpdated?.(workingSessionVars);
     }
 
     // 2. Outbound HTTP execution (Browser Direct or Server Proxy)
-    const mergedRuntimeVars = {
-        ...colVars,
-        ...workingEnvVars,
-        ...workingSessionVars,
-    };
+    const mergedRuntimeVars = resolveEffectiveVariables(
+        workingSharedEnvVars,
+        workingLocalEnv,
+        baseColVars,
+        workingLocalCol,
+        workingSessionVars,
+    );
 
     let res: ApiExecutionResult;
     if (params.mode === 'browser') {
@@ -272,13 +356,29 @@ export async function orchestrateApiExecution(params: OrchestrateExecutionParams
             typeof params.auth === 'object' &&
             String(params.auth.type ?? '').toLowerCase() === 'inherit';
         const sendOverrides = Boolean(params.isDirty || requestMutated);
-        const runtimeOnlyOverrides = Object.keys(workingSessionVars).length > 0 ? workingSessionVars : undefined;
+        const sharedEnvKeys = new Set<string>();
+        if (Array.isArray(params.selectedEnv?.variables)) {
+            for (const row of params.selectedEnv.variables) {
+                if (row && typeof row === 'object' && !Array.isArray(row)) {
+                    const item = row as Record<string, unknown>;
+                    if (item.enabled !== false && typeof item.key === 'string' && item.key.trim()) {
+                        sharedEnvKeys.add(item.key.trim());
+                    }
+                }
+            }
+        }
+        const runtimeOverrides = buildServerRuntimeOverrides(
+            workingLocalEnv,
+            workingLocalCol,
+            workingSessionVars,
+            sharedEnvKeys,
+        );
 
         res = await params.executeServer(
             {
                 requestId: params.requestId,
                 environmentId: params.selectedEnv?.id || null,
-                ...(runtimeOnlyOverrides ? { runtimeVariables: runtimeOnlyOverrides } : {}),
+                ...(runtimeOverrides ? { runtimeVariables: runtimeOverrides } : {}),
                 timeoutMs: params.timeoutMs,
                 followRedirects: params.followRedirects,
                 ...(sendOverrides
@@ -305,7 +405,7 @@ export async function orchestrateApiExecution(params: OrchestrateExecutionParams
             phase: 'test',
             scripts: postChain,
             environmentVars: workingEnvVars,
-            collectionVars: colVars,
+            collectionVars: workingColVars,
             runtimeVars: workingSessionVars,
             request: {
                 name: params.requestName,
@@ -331,14 +431,17 @@ export async function orchestrateApiExecution(params: OrchestrateExecutionParams
 
         const savedPost = await persistScriptVariableChanges(
             postReport,
+            params.projectId,
+            resolvedActorKey,
             params.selectedEnv,
             params.canModifySelectedEnv,
-            params.canEditCollectionVars,
-            params.requestDetail?.collectionId,
+            collectionId,
+            workingLocalEnv,
+            workingLocalCol,
             workingSessionVars,
             params.patchEnvVariables,
-            params.patchColVariables,
             params.onEnvUpdated,
+            params.onLocalOverridesChanged,
         );
         workingSessionVars = savedPost.nextSessionVars;
         allUpdates.push(...savedPost.updates);

@@ -77,6 +77,10 @@ export interface ResponsePanelProps {
         envId: string,
         entries: Array<{ key: string; value: string; secret?: boolean }>
     ) => Promise<void>;
+    onSaveLocalVariables?: (
+        envId: string,
+        entries: Array<{ key: string; value: string; secret?: boolean }>
+    ) => Promise<void> | void;
     onAppendPostScript?: (code: string) => void;
     onRetryBrowserDirect?: () => void;
     onSaveExample?: (result: ApiExecutionResult) => void;
@@ -143,6 +147,7 @@ export function ResponsePanel({
     canSaveToEnv,
     canEditRequest = false,
     onSaveEnvVariables,
+    onSaveLocalVariables,
     onAppendPostScript,
     onRetryBrowserDirect,
     onSaveExample,
@@ -157,6 +162,7 @@ export function ResponsePanel({
     // Save-to-Env modal state
     const [extractOpen, setExtractOpen] = useState(false);
     const [targetEnvId, setTargetEnvId] = useState('');
+    const [saveDestination, setSaveDestination] = useState<'local' | 'remote'>('local');
     const [extractRows, setExtractRows] = useState<EnvExtractMappingRow[]>([]);
     const [savingVars, setSavingVars] = useState(false);
 
@@ -198,15 +204,21 @@ export function ResponsePanel({
         [formatted.isJson, formatted.parsedJson]
     );
 
-    const writableEnvs = useMemo(() => {
+    const canWriteRemoteForEnv = (env: ApiEnvironmentRecord | null) =>
+        Boolean(env && onSaveEnvVariables && (!canSaveToEnv || canSaveToEnv(env)));
+
+    const selectableEnvs = useMemo(() => {
+        if (onSaveLocalVariables) return environments;
         if (!canSaveToEnv) return environments;
         return environments.filter((env) => canSaveToEnv(env));
-    }, [environments, canSaveToEnv]);
+    }, [environments, canSaveToEnv, onSaveLocalVariables]);
 
     const targetEnvObj = useMemo(
-        () => writableEnvs.find((e) => e.id === targetEnvId) ?? writableEnvs[0] ?? null,
-        [writableEnvs, targetEnvId]
+        () => selectableEnvs.find((e) => e.id === targetEnvId) ?? selectableEnvs[0] ?? null,
+        [selectableEnvs, targetEnvId]
     );
+
+    const canTargetRemoteDb = canWriteRemoteForEnv(targetEnvObj);
 
     const existingEnvVars = useMemo(
         () => (targetEnvObj ? environmentVariables(targetEnvObj) : []),
@@ -228,8 +240,15 @@ export function ResponsePanel({
 
     const openExtractDialog = (initialField?: { path: string; keyName: string; value: string }) => {
         const preferredEnv =
-            (activeEnv && writableEnvs.find((e) => e.id === activeEnv.id)) ?? writableEnvs[0] ?? null;
+            (activeEnv && selectableEnvs.find((e) => e.id === activeEnv.id)) ?? selectableEnvs[0] ?? null;
         setTargetEnvId(preferredEnv?.id ?? '');
+        const defaultDest: 'local' | 'remote' =
+            preferredEnv?.scope === 'personal' && canWriteRemoteForEnv(preferredEnv)
+                ? 'remote'
+                : onSaveLocalVariables
+                  ? 'local'
+                  : 'remote';
+        setSaveDestination(defaultDest);
         const preferredVars = preferredEnv ? environmentVariables(preferredEnv) : [];
         const isExistingSecret = (key: string) => Boolean(preferredVars.find((v) => v.key === key)?.secret);
 
@@ -283,8 +302,18 @@ export function ResponsePanel({
     };
 
     const handleCommitExtract = async (alsoAppendScript: boolean) => {
-        if (!targetEnvObj || !onSaveEnvVariables) {
-            toast.error('Create or select a writable Environment first');
+        if (!targetEnvObj) {
+            toast.error('Create or select an Environment first');
+            return;
+        }
+        const effectiveDest: 'local' | 'remote' =
+            saveDestination === 'remote' && canTargetRemoteDb ? 'remote' : 'local';
+        if (effectiveDest === 'local' && !onSaveLocalVariables) {
+            toast.error('Local variable save is unavailable');
+            return;
+        }
+        if (effectiveDest === 'remote' && !onSaveEnvVariables) {
+            toast.error('You do not have permission to write directly to this Environment DB');
             return;
         }
         const entries: Array<{ key: string; value: string; secret?: boolean }> = [];
@@ -314,14 +343,22 @@ export function ResponsePanel({
 
         setSavingVars(true);
         try {
-            await onSaveEnvVariables(targetEnvObj.id, entries);
+            if (effectiveDest === 'local' && onSaveLocalVariables) {
+                await onSaveLocalVariables(targetEnvObj.id, entries);
+            } else if (onSaveEnvVariables) {
+                await onSaveEnvVariables(targetEnvObj.id, entries);
+            }
+            const destLabel =
+                effectiveDest === 'local'
+                    ? `"${targetEnvObj.name}" (saved locally on your device)`
+                    : `"${targetEnvObj.name}"`;
             if (alsoAppendScript && onAppendPostScript && canEditRequest) {
                 onAppendPostScript(buildAutoExtractScript(scriptMappings));
                 toast.success(
-                    `Saved ${entries.length} variable(s) to "${targetEnvObj.name}" & added After-response script (remember to click Save on the request)`
+                    `Saved ${entries.length} variable(s) to ${destLabel} & added After-response script`
                 );
             } else {
-                toast.success(`Saved ${entries.length} variable(s) to "${targetEnvObj.name}"`);
+                toast.success(`Saved ${entries.length} variable(s) to ${destLabel}`);
             }
             setExtractOpen(false);
         } finally {
@@ -433,13 +470,13 @@ export function ResponsePanel({
 
                 {result && !effectiveError && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                        {formatted.isJson && onSaveEnvVariables && (
+                        {formatted.isJson && (onSaveLocalVariables || onSaveEnvVariables) && (
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 onClick={() => openExtractDialog()}
-                                title="Save JSON fields directly to Environment variables"
+                                title="Save JSON fields to your local device or Environment variables"
                             >
                                 <Variable className="h-3.5 w-3.5 mr-1 text-emerald-600" aria-hidden="true" />
                                 Save to Env
@@ -470,18 +507,35 @@ export function ResponsePanel({
             )}
 
             {/* Script Env Update Confirmation Banner */}
-            {envUpdates.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50/80 px-4 py-2 text-xs text-emerald-900">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                    <span>
-                        Script updated{' '}
-                        <span className="font-mono font-semibold">{envUpdates.map((u) => u.key).join(', ')}</span>{' '}
-                        {envUpdates.every((u) => u.persisted)
-                            ? `→ saved to ${activeEnv?.name || 'environment'}`
-                            : '(session only — select or edit an environment to persist)'}
-                    </span>
-                </div>
-            )}
+            {envUpdates.length > 0 && (() => {
+                const localKeys = envUpdates.filter((u) => u.target === 'local').map((u) => u.key);
+                const dbKeys = envUpdates.filter((u) => u.target === 'environment' || u.target === 'collection').map((u) => u.key);
+                const sessKeys = envUpdates.filter((u) => u.target === 'session').map((u) => u.key);
+                return (
+                    <div className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50/80 px-4 py-2 text-xs text-emerald-900">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                        <span>
+                            {localKeys.length > 0 && (
+                                <>
+                                    Script updated <span className="font-mono font-semibold">{localKeys.join(', ')}</span> → saved locally on your device (other team members unaffected)
+                                </>
+                            )}
+                            {dbKeys.length > 0 && (
+                                <>
+                                    {localKeys.length > 0 ? ' • ' : 'Script updated '}
+                                    <span className="font-mono font-semibold">{dbKeys.join(', ')}</span> → saved to {activeEnv?.name || 'Personal environment'}
+                                </>
+                            )}
+                            {sessKeys.length > 0 && (
+                                <>
+                                    {(localKeys.length > 0 || dbKeys.length > 0) ? ' • ' : 'Script updated '}
+                                    <span className="font-mono font-semibold">{sessKeys.join(', ')}</span> (session only — select an environment to persist)
+                                </>
+                            )}
+                        </span>
+                    </div>
+                );
+            })()}
 
             {/* Script Error Banner (non-fatal to response inspection) */}
             {result?.scriptError && !effectiveError && (
@@ -630,7 +684,7 @@ export function ResponsePanel({
                             ) : bodyMode === 'tree' && formatted.isJson && !filteredLines ? (
                                 <InteractiveJsonTree
                                     data={formatted.parsedJson}
-                                    onPickEnvField={onSaveEnvVariables ? (f) => openExtractDialog(f) : undefined}
+                                    onPickEnvField={(onSaveLocalVariables || onSaveEnvVariables) ? (f) => openExtractDialog(f) : undefined}
                                 />
                             ) : (
                                 <>
@@ -819,9 +873,9 @@ export function ResponsePanel({
                 maxWidth="xl"
             >
                 <div className="space-y-4">
-                    {writableEnvs.length === 0 ? (
+                    {selectableEnvs.length === 0 ? (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                            No writable Environment found. Open the <strong>Environments</strong> tab and create a Project or Personal environment first.
+                            No Environment found. Open the <strong>Environments</strong> tab and create a Project or Personal environment first.
                         </div>
                     ) : (
                         <>
@@ -831,9 +885,17 @@ export function ResponsePanel({
                                     <CustomSelect
                                         searchable={false}
                                         value={targetEnvObj?.id ?? ''}
-                                        onChange={setTargetEnvId}
+                                        onChange={(nextEnvId) => {
+                                            setTargetEnvId(nextEnvId);
+                                            const picked = selectableEnvs.find((e) => e.id === nextEnvId) ?? null;
+                                            if (picked?.scope === 'personal' && canWriteRemoteForEnv(picked)) {
+                                                setSaveDestination('remote');
+                                            } else if (onSaveLocalVariables) {
+                                                setSaveDestination('local');
+                                            }
+                                        }}
                                         ariaLabel="Target Environment"
-                                        options={writableEnvs.map((e) => ({
+                                        options={selectableEnvs.map((e) => ({
                                             label: e.scope === 'personal' ? `Personal: ${e.name}` : e.name,
                                             value: e.id,
                                         }))}
@@ -851,6 +913,47 @@ export function ResponsePanel({
                                     </Button>
                                 </div>
                             </div>
+
+                            {onSaveLocalVariables && (
+                                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-semibold text-slate-700">Save to:</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSaveDestination('local')}
+                                            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium border ${
+                                                saveDestination === 'local' || !canTargetRemoteDb
+                                                    ? 'border-[#111827] bg-[#111827] text-white'
+                                                    : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Laptop className="h-3 w-3" aria-hidden="true" />
+                                            Local Device Only (Safe for Team)
+                                        </button>
+                                        {canTargetRemoteDb && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSaveDestination('remote')}
+                                                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium border ${
+                                                    saveDestination === 'remote'
+                                                        ? 'border-[#111827] bg-[#111827] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                                                }`}
+                                            >
+                                                <Server className="h-3 w-3" aria-hidden="true" />
+                                                {targetEnvObj?.scope === 'personal' ? 'My Personal Env (DB)' : 'Team Shared Default (DB)'}
+                                            </button>
+                                        )}
+                                    </div>
+                                    <span className="text-[11px] text-slate-500">
+                                        {(saveDestination === 'local' || !canTargetRemoteDb)
+                                            ? 'Only stored on your device — teammates unaffected.'
+                                            : targetEnvObj?.scope === 'personal'
+                                              ? 'Saved to your private Personal environment.'
+                                              : 'Updates the shared variable for all project members.'}
+                                    </span>
+                                </div>
+                            )}
 
                             <datalist id="resp-json-paths-list">
                                 {flattenedFields.map((f) => (
@@ -976,7 +1079,7 @@ export function ResponsePanel({
                         <Button type="button" variant="secondary" onClick={() => setExtractOpen(false)}>
                             Cancel
                         </Button>
-                        {writableEnvs.length > 0 && (
+                        {selectableEnvs.length > 0 && (
                             <>
                                 {canEditRequest && onAppendPostScript && (
                                     <Button

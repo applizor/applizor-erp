@@ -476,13 +476,13 @@ export interface ApiExecutionResult {
     testResults?: ApiExecutionScriptTest[];
     scriptLogs?: ApiExecutionScriptLog[];
     scriptError?: string;
-    envUpdates?: Array<{ key: string; target: 'environment' | 'collection' | 'session'; persisted: boolean }>;
+    envUpdates?: Array<{ key: string; target: 'local' | 'environment' | 'collection' | 'session'; persisted: boolean }>;
 }
 
 export interface ApiExecuteInput {
     requestId?: string;
     environmentId?: string | null;
-    runtimeVariables?: Record<string, string>;
+    runtimeVariables?: Record<string, string | null>;
     method?: string;
     url?: string;
     headers?: ApiKeyValue[];
