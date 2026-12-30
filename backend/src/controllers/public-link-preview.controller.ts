@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../prisma/client';
+import { isTaskVisibleToPortal } from '../utils/task-visibility';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,6 +34,7 @@ export const getPublicTaskPreview = async (req: Request, res: Response) => {
     try {
         const taskId = typeof req.query.taskId === 'string' ? req.query.taskId.trim() : '';
         const projectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : '';
+        const portalMode = req.query.portal === '1' || req.query.portal === 'true';
 
         if (!UUID_REGEX.test(taskId)) {
             return res.status(404).json({ error: 'Task not found' });
@@ -55,6 +57,8 @@ export const getPublicTaskPreview = async (req: Request, res: Response) => {
                 dueDate: true,
                 storyPoints: true,
                 description: true,
+                visibility: true,
+                createdClientId: true,
                 project: {
                     select: {
                         id: true,
@@ -68,12 +72,19 @@ export const getPublicTaskPreview = async (req: Request, res: Response) => {
             return res.status(404).json({ error: 'Task not found' });
         }
 
+        if (portalMode && !isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
         let statusLabel = humanizeLabel(task.status);
         if (task.project?.id) {
             const workflowStatus = await prisma.projectStatus.findFirst({
                 where: { projectId: task.project.id, key: task.status },
-                select: { name: true },
+                select: { name: true, portalVisible: true },
             }).catch(() => null);
+            if (portalMode && workflowStatus && !workflowStatus.portalVisible) {
+                return res.status(404).json({ error: 'Task not found' });
+            }
             if (workflowStatus?.name) {
                 statusLabel = workflowStatus.name;
             }
@@ -88,7 +99,7 @@ export const getPublicTaskPreview = async (req: Request, res: Response) => {
             priority: task.priority,
             type: task.type,
             dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : null,
-            storyPoints: task.storyPoints ?? null,
+            storyPoints: portalMode ? null : (task.storyPoints ?? null),
             excerpt: stripHtml(task.description, 160),
             projectId: task.project?.id || null,
             projectName: task.project?.name || 'Task Board',

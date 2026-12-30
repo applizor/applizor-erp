@@ -126,7 +126,7 @@ const SLA_STYLES: Record<string, string> = {
 
 const SENDER_LABELS: Record<string, string> = {
     user: 'Support',
-    client: 'Client',
+    client: 'Account Owner',
     client_member: 'Team member',
     system: 'System',
 };
@@ -547,7 +547,7 @@ export default function PortalTicketDetailPage() {
                 {messages.map((message) => {
                     const isClient =
                         message.senderType === 'client' || message.senderType === 'client_member';
-                    const sender = message.senderName || (isClient ? 'Client' : 'Support team');
+                    const sender = message.senderName || (isClient ? 'Team member' : 'Support team');
                     const label = SENDER_LABELS[message.senderType || ''] || 'Support';
                     return (
                         <article

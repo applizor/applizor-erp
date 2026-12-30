@@ -43,6 +43,16 @@ import {
 } from '@/lib/api/portal-team';
 import { formatCurrency, formatDate } from '@/lib/format';
 
+type PortalProjectTab = 'board' | 'review' | 'roadmap' | 'files' | 'team' | 'financials';
+const PORTAL_PROJECT_TABS: readonly PortalProjectTab[] = ['board', 'review', 'roadmap', 'files', 'team', 'financials'];
+const resolvePortalTab = (raw: string | null, canShowFinancials: boolean): PortalProjectTab => {
+    if (raw && (PORTAL_PROJECT_TABS as readonly string[]).includes(raw)) {
+        if (raw === 'financials' && !canShowFinancials) return 'board';
+        return raw as PortalProjectTab;
+    }
+    return 'board';
+};
+
 export default function PortalProjectDetail({ params }: { params: { id: string } }) {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
@@ -59,7 +69,9 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
     const [tasks, setTasks] = useState<any[]>([]);
     const [statuses, setStatuses] = useState<PortalProjectStatus[]>([]);
     const [milestones, setMilestones] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<'board' | 'review' | 'roadmap' | 'files' | 'team' | 'financials'>('board');
+    const [activeTab, setActiveTab] = useState<PortalProjectTab>(() =>
+        resolvePortalTab(searchParams.get('tab'), showFinancials),
+    );
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -67,7 +79,9 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
     const handledTaskParamRef = useRef<string | null>(null);
 
     // Filter & View Controls (Board & Ready for Review)
-    const [viewMode, setViewMode] = useState<'board' | 'table'>('board');
+    const [viewMode, setViewMode] = useState<'board' | 'table'>(() =>
+        searchParams.get('view') === 'table' ? 'table' : 'board',
+    );
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [priorityFilter, setPriorityFilter] = useState('all');
@@ -124,13 +138,46 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
     }, [params.id, fetchProjectData]);
 
     useEffect(() => {
-        const tabParam = searchParams.get('tab');
-        if (tabParam && ['board', 'review', 'roadmap', 'files', 'team', 'financials'].includes(tabParam)) {
-            if (tabParam !== 'financials' || showFinancials) {
-                setActiveTab(tabParam as any);
-            }
-        }
+        setActiveTab(resolvePortalTab(searchParams.get('tab'), showFinancials));
+        setViewMode(searchParams.get('view') === 'table' ? 'table' : 'board');
     }, [searchParams, showFinancials]);
+
+    const handleTabChange = useCallback(
+        (nextTab: PortalProjectTab) => {
+            if (nextTab === 'financials' && !showFinancials) return;
+            setActiveTab(nextTab);
+            const next = new URLSearchParams(searchParams.toString());
+            if (nextTab === 'board') {
+                next.delete('tab');
+            } else {
+                next.set('tab', nextTab);
+            }
+            if (nextTab !== 'board' && nextTab !== 'review') {
+                next.delete('view');
+            }
+            if (nextTab !== 'files') {
+                next.delete('source');
+            }
+            const qs = next.toString();
+            router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [searchParams, showFinancials, router, pathname],
+    );
+
+    const handleViewModeChange = useCallback(
+        (nextView: 'board' | 'table') => {
+            setViewMode(nextView);
+            const next = new URLSearchParams(searchParams.toString());
+            if (nextView === 'board') {
+                next.delete('view');
+            } else {
+                next.set('view', nextView);
+            }
+            const qs = next.toString();
+            router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [searchParams, router, pathname],
+    );
 
     useEffect(() => {
         const taskIdParam = searchParams.get('taskId');
@@ -171,6 +218,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
         socket.on('MILESTONE_DELETED', refresh);
         socket.on('PROJECT_STATUSES_UPDATED', refresh);
         socket.on('PORTAL_DOCUMENT_UPDATED', refresh);
+        socket.on('PROJECT_UPDATED', refresh);
         socket.on('API_WORKSPACE_UPDATED', refresh);
         return () => {
             socket.off('connect', onConnect);
@@ -183,6 +231,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
             socket.off('MILESTONE_DELETED', refresh);
             socket.off('PROJECT_STATUSES_UPDATED', refresh);
             socket.off('PORTAL_DOCUMENT_UPDATED', refresh);
+            socket.off('PROJECT_UPDATED', refresh);
             socket.off('API_WORKSPACE_UPDATED', refresh);
         };
     }, [socket, params.id, fetchProjectData]);
@@ -586,7 +635,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                         <button
                             key={tab.id}
                             type="button"
-                            onClick={() => setActiveTab(tab.id as any)}
+                            onClick={() => handleTabChange(tab.id as PortalProjectTab)}
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs whitespace-nowrap shrink-0 transition-all ${
                                 activeTab === tab.id
                                     ? 'bg-[#111827] text-white font-medium shadow-sm'
@@ -646,7 +695,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 h-8 items-center shrink-0">
                                 <button
                                     type="button"
-                                    onClick={() => setViewMode('board')}
+                                    onClick={() => handleViewModeChange('board')}
                                     aria-label="Board view"
                                     className={`inline-flex items-center gap-1 rounded-md px-2.5 h-7 text-xs font-medium transition-colors ${
                                         viewMode === 'board'
@@ -659,7 +708,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setViewMode('table')}
+                                    onClick={() => handleViewModeChange('table')}
                                     aria-label="Table view"
                                     className={`inline-flex items-center gap-1 rounded-md px-2.5 h-7 text-xs font-medium transition-colors ${
                                         viewMode === 'table'
@@ -853,7 +902,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                                 </div>
                             ) : (
                                 <div className="ent-card p-8 text-center">
-                                    <p className="text-sm text-slate-600">No client team members assigned yet.</p>
+                                    <p className="text-sm text-slate-600">No team members assigned yet.</p>
                                     {showFinancials && (
                                         <p className="text-xs text-slate-500 mt-1">Click &ldquo;Add / Invite Member&rdquo; to give teammates access to this project.</p>
                                     )}
@@ -861,40 +910,42 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                             )}
                             <div className="ent-card p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
                                 <ShieldCheck size={15} className="text-primary-600 shrink-0 mt-0.5" />
-                                <p>API Workspace access for you and your team members is granted and managed by your delivery team.</p>
+                                <p>API Workspace permissions for team members are managed by your project administrator.</p>
                             </div>
                         </section>
 
-                        {/* Delivery Team */}
-                        <section className="space-y-3">
-                            <h2 className="text-sm font-semibold text-slate-900">Delivery Team</h2>
-                            {project.members && project.members.length > 0 ? (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {project.members.map((member: any) => {
-                                        const fn = member.employee?.firstName || '';
-                                        const ln = member.employee?.lastName || '';
-                                        const initials = `${fn[0] || ''}${ln[0] || ''}`.toUpperCase() || 'DT';
-                                        return (
-                                            <div key={member.id} className="ent-card p-4 flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-full bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center text-xs font-semibold shrink-0">
-                                                    {initials}
+                        {/* Delivery Team — shown only when explicitly enabled in Project Settings */}
+                        {project.showDeliveryTeamInPortal === true && (
+                            <section className="space-y-3">
+                                <h2 className="text-sm font-semibold text-slate-900">Delivery Team</h2>
+                                {project.members && project.members.length > 0 ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {project.members.map((member: any) => {
+                                            const fn = member.employee?.firstName || '';
+                                            const ln = member.employee?.lastName || '';
+                                            const initials = `${fn[0] || ''}${ln[0] || ''}`.toUpperCase() || 'DT';
+                                            return (
+                                                <div key={member.id} className="ent-card p-4 flex items-center gap-3">
+                                                    <div className="w-10 h-10 rounded-full bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center text-xs font-semibold shrink-0">
+                                                        {initials}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <h4 className="text-sm font-semibold text-slate-900 truncate">
+                                                            {[fn, ln].filter(Boolean).join(' ') || 'Team Member'}
+                                                        </h4>
+                                                        <p className="text-xs text-slate-500 capitalize">{member.role || 'Member'}</p>
+                                                    </div>
                                                 </div>
-                                                <div className="min-w-0">
-                                                    <h4 className="text-sm font-semibold text-slate-900 truncate">
-                                                        {[fn, ln].filter(Boolean).join(' ') || 'Team Member'}
-                                                    </h4>
-                                                    <p className="text-xs text-slate-500 capitalize">{member.role || 'Member'}</p>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <div className="ent-card p-8 text-center text-sm text-slate-500">
-                                    No delivery team members assigned yet.
-                                </div>
-                            )}
-                        </section>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div className="ent-card p-8 text-center text-sm text-slate-500">
+                                        No delivery team members assigned yet.
+                                    </div>
+                                )}
+                            </section>
+                        )}
                     </div>
                 ) : activeTab === 'financials' && showFinancials ? (
                     <div className="animate-slide-up space-y-6">

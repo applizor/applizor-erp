@@ -8,7 +8,7 @@
  */
 
 import { Router } from 'express';
-import { upload } from '../middleware/upload';
+import { postmanFileUpload } from '../middleware/upload';
 import { requireModule } from '../middleware/enforcePlanLimit';
 import { authenticateApiWorkspaceActor } from './api-workspace.routes';
 import * as apiCollectionIoController from '../controllers/api-collection-io.controller';
@@ -18,10 +18,10 @@ export const apiCollectionIoRouter = Router();
 apiCollectionIoRouter.use(authenticateApiWorkspaceActor);
 apiCollectionIoRouter.use(requireModule('projects'));
 
-// Multipart file (field: `file`) ya raw JSON body; 5MB cap controller me.
+// Multipart file (field: `file`) ya raw JSON body; 25MB cap.
 apiCollectionIoRouter.post(
     '/import-postman',
-    upload.single('file'),
+    postmanFileUpload('file'),
     apiCollectionIoController.importPostmanCollection,
 );
 
@@ -29,7 +29,7 @@ apiCollectionIoRouter.get('/export-postman', apiCollectionIoController.exportPos
 
 apiCollectionIoRouter.post(
     '/import-postman-environment',
-    upload.single('file'),
+    postmanFileUpload('file'),
     apiCollectionIoController.importPostmanEnvironment,
 );
 

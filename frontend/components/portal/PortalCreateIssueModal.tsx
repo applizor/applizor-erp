@@ -138,12 +138,11 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
 
     return (
         <Portal>
-            <Dialog isOpen={true} onClose={onClose} title="Report New Issue" maxWidth="2xl">
-                    <p className="text-xs text-slate-500 font-medium -mt-3 mb-6">Submit a bug report or feature request for this project.</p>
-
+            <Dialog isOpen={true} onClose={onClose} title="Report New Issue" subtitle="Submit a bug report or feature request for this project." maxWidth="4xl">
+                <div className="p-5 sm:p-6">
                     {/* Form */}
-                    <div className="max-h-[65vh] overflow-y-auto">
-                        <form id="issue-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                    <div className="max-h-[72vh] overflow-y-auto pr-1">
+                        <form id="issue-form" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
 
                              {/* Title */}
                             <div className="ent-form-group">
@@ -206,16 +205,16 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
 
                             {clientMembers.length > 0 && (
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Client Assignees</label>
+                                    <label className="ent-label">Assignees</label>
                                     <MultiSelect
                                         value={clientAssigneeIds}
                                         onChange={setClientAssigneeIds}
                                         options={clientMembers.map(member => ({
-                                            label: member.clientTeamMember?.name || 'Client member',
+                                            label: member.clientTeamMember?.name || 'Team member',
                                             value: member.clientTeamMemberId,
                                             description: member.clientTeamMember?.email
                                         }))}
-                                        placeholder="Select client team members"
+                                        placeholder="Select team members"
                                     />
                                 </div>
                             )}
@@ -223,7 +222,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
                             {/* Description */}
                             <div className="ent-form-group">
                                 <label className="ent-label">Description</label>
-                                <div className="rounded-lg border border-slate-900/[0.08] overflow-hidden focus-within:ring-2 focus-within:ring-slate-900/15 focus-within:border-slate-900/30 transition-all">
+                                <div className="rounded-lg border border-slate-900/[0.08] focus-within:ring-2 focus-within:ring-slate-900/15 focus-within:border-slate-900/30 transition-all">
                                     <Controller
                                         name="description"
                                         control={control}
@@ -233,7 +232,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
                                                 value={field.value}
                                                 onChange={field.onChange}
                                                 placeholder="Provide detailed steps to reproduce, expected behavior, or specific requirements..."
-                                                className="min-h-[150px] border-none"
+                                                className="min-h-[210px] border-none"
                                             />
                                         )}
                                     />
@@ -279,8 +278,9 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
                     </div>
 
                     {/* Footer */}
-                    <div className="pt-4 mt-6 border-t border-slate-100 flex justify-end gap-3">
+                    <div className="pt-4 mt-5 border-t border-slate-100 flex justify-end gap-3">
                         <button
+                            type="button"
                             onClick={onClose}
                             className="ent-button-secondary"
                         >
@@ -296,6 +296,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
                             Submit Issue
                         </button>
                     </div>
+                </div>
             </Dialog>
         </Portal>
     );

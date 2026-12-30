@@ -6,10 +6,10 @@ import { PDFService } from '../services/pdf.service';
 import { NotificationService } from '../services/notification.service';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
-import { sanitizeCompanyIn } from '../utils/company-safe';
+import { sanitizeCompanyForPortal } from '../utils/company-safe';
 import { sanitizeImageDataUri } from '../utils/html';
 import { accessibleProjectWhere, getProjectAccess, isMainClient } from '../utils/portal-access';
-import { portalTaskVisibilityWhere } from '../utils/task-visibility';
+import { isTaskVisibleToPortal, portalTaskVisibilityWhere } from '../utils/task-visibility';
 import { escapeCsvFormula, withCsvBom } from '../utils/csv';
 import { buildContentDisposition } from '../utils/http';
 import { TICKET_ATTACHMENT_DENIED_MIME_TYPES, TICKET_ATTACHMENT_EXTENSIONS } from '../utils/upload';
@@ -337,6 +337,8 @@ export const getMyInvoices = async (req: ClientAuthRequest, res: Response) => {
 const buildPortalProjectSelect = (isMain: boolean): any => {
     const projectSelect: any = {
         ...PORTAL_SAFE_PROJECT_SELECT,
+        // Read internally inside decoratePortalProjects to check portal visibility flags; stripped before response.
+        settings: true,
         statuses: { select: { key: true, portalVisible: true } },
         members: {
             select: {
@@ -399,13 +401,18 @@ const decoratePortalProjects = async (projects: any[]) => {
         if (hiddenMap.get(row.projectId)?.has(row.status)) continue;
         visibleCountMap.set(row.projectId, (visibleCountMap.get(row.projectId) || 0) + row._count.id);
     }
-    return projects.map(({ statuses: _statuses, ...p }) => ({
-        ...p,
-        _count: {
-            ...p._count,
-            tasks: visibleCountMap.get(p.id) || 0,
-        },
-    }));
+    return projects.map(({ statuses: _statuses, settings, members, ...p }) => {
+        const showDeliveryTeamInPortal = settings?.portal?.showDeliveryTeam === true;
+        return {
+            ...p,
+            showDeliveryTeamInPortal,
+            members: showDeliveryTeamInPortal ? (members || []) : [],
+            _count: {
+                ...p._count,
+                tasks: visibleCountMap.get(p.id) || 0,
+            },
+        };
+    });
 };
 
 export const getMyProjects = async (req: ClientAuthRequest, res: Response) => {
@@ -419,7 +426,7 @@ export const getMyProjects = async (req: ClientAuthRequest, res: Response) => {
             select: buildPortalProjectSelect(isMain),
         });
         const decorated = await decoratePortalProjects(projects);
-        res.json(sanitizeCompanyIn(decorated));
+        res.json(sanitizeCompanyForPortal(decorated));
     } catch (error) {
         console.error('Get portal projects error:', error);
         res.status(500).json({ error: 'Failed to fetch projects' });
@@ -441,7 +448,7 @@ export const getMyProjectById = async (req: ClientAuthRequest, res: Response) =>
 
         const [decorated] = await decoratePortalProjects([project]);
         const apiWorkspaceVisible = await hasPortalApiWorkspaceAccess(actor, access.project.id);
-        res.json(sanitizeCompanyIn({ ...decorated, apiWorkspaceVisible }));
+        res.json(sanitizeCompanyForPortal({ ...decorated, apiWorkspaceVisible }));
     } catch (error) {
         console.error('Get portal project error:', error);
         res.status(500).json({ error: 'Failed to fetch project' });
@@ -684,7 +691,7 @@ export const getInvoiceDetails = async (req: ClientAuthRequest, res: Response) =
             console.error('Failed to log portal invoice view:', logError);
         }
 
-        res.json({ invoice: sanitizeCompanyIn({ ...invoice, items: hydratedItems }), timeline });
+        res.json({ invoice: sanitizeCompanyForPortal({ ...invoice, items: hydratedItems }), timeline });
     } catch (error) {
         console.error('Get invoice details error:', error);
         res.status(500).json({ error: 'Failed to fetch invoice details' });
@@ -951,7 +958,7 @@ export const getMyQuotations = async (req: ClientAuthRequest, res: Response) => 
             prisma.quotation.count({ where })
         ]);
 
-        res.json(sanitizeCompanyIn({ quotations, total, pages: Math.ceil(total / limit) }));
+        res.json(sanitizeCompanyForPortal({ quotations, total, pages: Math.ceil(total / limit) }));
     } catch (error) {
         console.error('Get quotations error:', error);
         res.status(500).json({ error: 'Failed to fetch quotations' });
@@ -1043,7 +1050,7 @@ export const getQuotationDetails = async (req: ClientAuthRequest, res: Response)
             });
         });
 
-        res.json({ quotation: sanitizeCompanyIn({ ...quotation, items: hydratedItems }) });
+        res.json({ quotation: sanitizeCompanyForPortal({ ...quotation, items: hydratedItems }) });
     } catch (error) {
         console.error('Get quotation details error:', error);
         res.status(500).json({ error: 'Failed to fetch quotation details' });
@@ -1142,7 +1149,7 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
 
         res.json({
             message: 'Quotation accepted successfully',
-            quotation: sanitizeCompanyIn(updated)
+            quotation: sanitizeCompanyForPortal(updated)
         });
     } catch (error: any) {
         console.error('Accept quotation error:', error);
@@ -1224,7 +1231,7 @@ export const rejectQuotation = async (req: ClientAuthRequest, res: Response) => 
 
         res.json({
             message: 'Quotation rejected',
-            quotation: sanitizeCompanyIn(updated)
+            quotation: sanitizeCompanyForPortal(updated)
         });
     } catch (error: any) {
         console.error('Reject quotation error:', error);
@@ -1440,7 +1447,7 @@ export const getMyContracts = async (req: ClientAuthRequest, res: Response) => {
             include: { company: true }
         });
 
-        res.json(sanitizeCompanyIn(contracts));
+        res.json(sanitizeCompanyForPortal(contracts));
     } catch (error) {
         console.error('Get contracts error:', error);
         res.status(500).json({ error: 'Failed to fetch contracts' });
@@ -1460,7 +1467,7 @@ export const getContractDetails = async (req: ClientAuthRequest, res: Response) 
         if (!contract || contract.clientId !== clientId || contract.status === 'draft') {
             return res.status(404).json({ error: 'Contract not found' });
         }
-        res.json(sanitizeCompanyIn(contract));
+        res.json(sanitizeCompanyForPortal(contract));
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch contract' });
     }
@@ -1886,6 +1893,28 @@ export const downloadPortalDocument = async (req: ClientAuthRequest, res: Respon
         // List jaisa hi visibility rule: staff drafts by-id bhi nahi milte.
         if (!isClientVisibleDocument(document, actor.clientId)) {
             return res.status(404).json({ error: 'Document not found or access denied' });
+        }
+
+        // Defense-in-depth: task attachments belonging to internal or hidden-status tasks are never downloadable.
+        if (document.taskId && document.projectId && prisma.task?.findUnique) {
+            const linkedTask = await prisma.task.findUnique({
+                where: { id: document.taskId },
+                select: { visibility: true, createdClientId: true, status: true },
+            });
+            if (linkedTask) {
+                if (!isTaskVisibleToPortal(linkedTask)) {
+                    return res.status(404).json({ error: 'Document not found or access denied' });
+                }
+                if (prisma.projectStatus?.findFirst) {
+                    const statusRow = await prisma.projectStatus.findFirst({
+                        where: { projectId: document.projectId, key: linkedTask.status },
+                        select: { portalVisible: true },
+                    });
+                    if (statusRow && !statusRow.portalVisible) {
+                        return res.status(404).json({ error: 'Document not found or access denied' });
+                    }
+                }
+            }
         }
 
         // Signed copy ho to wahi serve karo - asal unsigned original nahi.

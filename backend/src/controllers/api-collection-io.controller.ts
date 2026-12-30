@@ -15,6 +15,7 @@
  * - Safe pure-TS cURL tokenizer (never executes a shell).
  */
 
+import { randomUUID } from 'crypto';
 import { Response } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../prisma/client';
@@ -48,19 +49,20 @@ import {
 export type ApiCollectionIoRequest = AuthRequest & ClientAuthRequest;
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-const MAX_IMPORT_REQUESTS = 500;
-const MAX_IMPORT_DEPTH = 10;
+const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+const MAX_IMPORT_REQUESTS = 5000;
+const MAX_IMPORT_DEPTH = 25;
 const MAX_EXPORT_DEPTH = 50;
 const MAX_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_DOC_LENGTH = 50_000;
-const MAX_URL_LENGTH = 2000;
+const MAX_URL_LENGTH = 4000;
+const MAX_RAW_URL_LENGTH = 16_000;
 const MAX_CURL_LENGTH = 100_000;
 const MAX_WARNINGS = 100;
-const MAX_ENV_VARIABLES = 150;
-const MAX_COLLECTION_VARIABLES = 200;
-const REQUEST_BATCH_SIZE = 250;
+const MAX_ENV_VARIABLES = 500;
+const MAX_COLLECTION_VARIABLES = 500;
+const REQUEST_BATCH_SIZE = 500;
 const CURL_REDACT_PLACEHOLDER = '<REDACTED>';
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const TEMPLATE_VAR_ONLY_PATTERN = /^\{\{[A-Za-z_][A-Za-z0-9_]*\}\}$/;
@@ -239,12 +241,12 @@ function stripUnsafeKeys(value: unknown, depth = 0): unknown {
     return clean;
 }
 
-/** Multipart file ya raw JSON body se parsed JSON. Max 5MB (SPEC security req). */
+/** Multipart file ya raw JSON body se parsed JSON. Max 25MB. */
 function readJsonPayload(req: ApiCollectionIoRequest, missingMessage: string): unknown {
     const file = req.file;
     if (file) {
         const size = typeof file.size === 'number' ? file.size : file.buffer?.length ?? 0;
-        if (size > MAX_IMPORT_BYTES) throw new CollectionIoValidationError('Import file must be at most 5MB');
+        if (size > MAX_IMPORT_BYTES) throw new CollectionIoValidationError('Import file must be at most 25MB');
         const text = file.buffer?.toString('utf8') ?? '';
         try {
             return safeJsonParse(text);
@@ -256,13 +258,13 @@ function readJsonPayload(req: ApiCollectionIoRequest, missingMessage: string): u
     const body = req.body;
     if (body && typeof body === 'object') {
         if (Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_IMPORT_BYTES) {
-            throw new CollectionIoValidationError('Import payload must be at most 5MB');
+            throw new CollectionIoValidationError('Import payload must be at most 25MB');
         }
         return stripUnsafeKeys(body);
     }
     if (typeof body === 'string' && body.trim()) {
         if (Buffer.byteLength(body, 'utf8') > MAX_IMPORT_BYTES) {
-            throw new CollectionIoValidationError('Import payload must be at most 5MB');
+            throw new CollectionIoValidationError('Import payload must be at most 25MB');
         }
         try {
             return safeJsonParse(body);
@@ -430,9 +432,21 @@ function extractRequestRawUrl(request: any): string {
 
     const protocol = typeof url.protocol === 'string' && url.protocol ? `${url.protocol}://` : '';
     const host = Array.isArray(url.host) ? url.host.join('.') : typeof url.host === 'string' ? url.host : '';
-    const path = Array.isArray(url.path) ? url.path.join('/') : typeof url.path === 'string' ? url.path : '';
-    if (!host) return '';
-    return `${protocol}${host}${path ? `/${path}` : ''}`;
+    const port =
+        typeof url.port === 'string' || typeof url.port === 'number'
+            ? String(url.port).trim()
+            : '';
+    const rawPath = Array.isArray(url.path)
+        ? url.path.join('/')
+        : typeof url.path === 'string'
+          ? url.path
+          : '';
+    const cleanPath = rawPath.replace(/^\/+/, '');
+    if (!host) {
+        return cleanPath ? `/${cleanPath}` : '';
+    }
+    const hostWithPort = port ? `${host}:${port}` : host;
+    return `${protocol}${hostWithPort}${cleanPath ? `/${cleanPath}` : ''}`;
 }
 
 /** Postman header entries -> `[{ key, value, enabled, description? }]` (encrypted before DB write). */
@@ -669,7 +683,11 @@ function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestDa
         return null;
     }
 
-    const request = item?.request;
+    const rawRequest = item?.request;
+    const request =
+        typeof rawRequest === 'string' && rawRequest.trim()
+            ? { method: 'GET', url: rawRequest.trim() }
+            : rawRequest;
     if (!request || typeof request !== 'object' || Array.isArray(request)) {
         ctx.warnings.push(`Skipped "${name}": request is not an object`);
         return null;
@@ -680,8 +698,16 @@ function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestDa
         ctx.warnings.push(`Skipped "${name}": missing URL`);
         return null;
     }
-    if (rawUrl.length > MAX_URL_LENGTH) {
-        ctx.warnings.push(`Skipped "${name}": URL longer than ${MAX_URL_LENGTH} characters`);
+    if (rawUrl.length > MAX_RAW_URL_LENGTH) {
+        ctx.warnings.push(`Skipped "${name}": URL longer than ${MAX_RAW_URL_LENGTH} characters`);
+        return null;
+    }
+
+    const queryParams = mapQueryParams(request, rawUrl, ctx);
+    // Strip query string already captured in queryParams so execution does not duplicate `?k=v&k=v`.
+    const baseUrl = queryParams ? stripQueryString(rawUrl) : rawUrl;
+    if (baseUrl.length > MAX_URL_LENGTH) {
+        ctx.warnings.push(`Skipped "${name}": base URL longer than ${MAX_URL_LENGTH} characters`);
         return null;
     }
 
@@ -696,10 +722,6 @@ function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestDa
     if (ctx.requestCount > MAX_IMPORT_REQUESTS) {
         throw new CollectionIoValidationError(`Too many requests: at most ${MAX_IMPORT_REQUESTS} per import`);
     }
-
-    const queryParams = mapQueryParams(request, rawUrl, ctx);
-    // Strip query string already captured in queryParams so execution does not duplicate `?k=v&k=v`.
-    const baseUrl = queryParams ? stripQueryString(rawUrl) : rawUrl;
     const rawHeaders = mapHeaders(request, ctx);
     const rawAuth = mapAuth(request, ctx);
     const documentation = extractDescription(request.description ?? item.description, MAX_DOC_LENGTH) ?? null;
@@ -763,7 +785,7 @@ function parsePostmanItems(items: unknown, depth: number, parent: ParsedFolderDa
     }
 }
 
-function parsePostmanCollection(payload: unknown): ParsedCollectionData {
+function parsePostmanCollection(payload: unknown, sharedCtx?: ParseContext): ParsedCollectionData {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new CollectionIoValidationError('Invalid Postman collection: expected a JSON object');
     }
@@ -773,10 +795,10 @@ function parsePostmanCollection(payload: unknown): ParsedCollectionData {
     }
 
     const info = collection.info && typeof collection.info === 'object' ? collection.info : {};
-    const name = trimmedName(info.name) || 'Imported Postman Collection';
+    const name = trimmedName(info.name ?? collection.name) || 'Imported Postman Collection';
     const { description, documentation } = parseDescriptionAndDocs(info);
 
-    const ctx: ParseContext = { warnings: [], requestCount: 0 };
+    const ctx: ParseContext = sharedCtx ?? { warnings: [], requestCount: 0 };
     const rawCollectionAuth = mapAuth(collection, ctx);
     const collectionAuth = rawCollectionAuth ? encryptAuthSecrets(rawCollectionAuth) : null;
     const variables = parseCollectionVariables(collection.variable, ctx.warnings);
@@ -803,8 +825,24 @@ function parsePostmanCollection(payload: unknown): ParsedCollectionData {
     };
 }
 
+function extractPostmanCollectionPayloads(raw: unknown): unknown[] {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        const obj = raw as Record<string, unknown>;
+        if (obj.collection !== undefined) {
+            return [obj.collection];
+        }
+        if (Array.isArray(obj.collections) && obj.item === undefined && obj.info === undefined) {
+            if (obj.collections.length === 0) {
+                throw new CollectionIoValidationError('Postman backup contains no collections');
+            }
+            return obj.collections;
+        }
+    }
+    return [raw];
+}
+
 // ---------------------------------------------------------------------------
-// Import -> DB (clean transaction, batched createMany for requests)
+// Import -> DB (clean transaction, batched BFS folders + createMany requests)
 // ---------------------------------------------------------------------------
 
 async function nextCollectionOrder(projectId: string): Promise<number> {
@@ -816,111 +854,156 @@ async function nextCollectionOrder(projectId: string): Promise<number> {
     return (last?.order ?? 0) + 1;
 }
 
-async function createCollectionFromImport(
+async function createCollectionsFromImport(
     projectId: string,
     actor: ApiActor,
     caps: { isFullAdmin: boolean; canManageCollections: boolean },
-    parsed: ParsedCollectionData,
-): Promise<{ collectionId: string; folders: number; requests: number }> {
-    const order = await nextCollectionOrder(projectId);
+    collectionsToCreate: ParsedCollectionData[],
+): Promise<{ collectionIds: string[]; folders: number; requests: number }> {
+    const baseOrder = await nextCollectionOrder(projectId);
     const createdById = actorSubjectId(actor);
 
     return prisma.$transaction(
         async (tx) => {
-            const collection = await tx.apiCollection.create({
-                data: {
-                    projectId,
-                    name: parsed.name,
-                    description: parsed.description,
-                    documentation: parsed.documentation,
-                    collectionAuth: parsed.collectionAuth ?? undefined,
-                    variables: (parsed.variables as Prisma.InputJsonValue) ?? undefined,
-                    order,
-                    createdById,
-                },
-            });
+            const collectionIds: string[] = [];
+            let totalFolders = 0;
+            let totalRequests = 0;
+            const supportsBatchFolders = typeof (tx.apiFolder as any).createMany === 'function';
 
-            // Auto-grant creator `manage` access when created via pre-creation grant (matches createProjectCollection).
-            if (!caps.isFullAdmin && !caps.canManageCollections) {
-                if (actor.kind === 'staff') {
-                    await tx.apiCollectionAccess.create({
-                        data: {
-                            collectionId: collection.id,
-                            userId: actor.userId,
-                            level: 'manage',
-                            grantedById: actor.userId,
-                            grantedByType: 'staff',
-                        },
-                    });
-                } else if (actor.kind === 'client_member') {
-                    await tx.apiCollectionAccess.create({
-                        data: {
-                            collectionId: collection.id,
-                            clientTeamMemberId: actor.memberId,
-                            level: 'manage',
-                            grantedById: actor.memberId,
-                            grantedByType: 'client_member',
-                        },
-                    });
-                }
-            }
-
-            let folderCount = 0;
-            const requestRows: Prisma.ApiRequestCreateManyInput[] = [];
-
-            const queueRequests = (requests: ParsedRequestData[], folderId: string | null) => {
-                for (const request of requests) {
-                    requestRows.push({
-                        collectionId: collection.id,
-                        folderId,
-                        name: request.name,
-                        method: request.method,
-                        url: request.url,
-                        headers: (request.headers as Prisma.InputJsonValue) ?? undefined,
-                        queryParams: (request.queryParams as Prisma.InputJsonValue) ?? undefined,
-                        body: (request.body as Prisma.InputJsonValue) ?? undefined,
-                        auth: (request.auth as Prisma.InputJsonValue) ?? undefined,
-                        documentation: request.documentation,
-                        order: request.order,
-                    });
-                }
-            };
-
-            // No try/catch swallowing inside PG transaction (avoids 25P02 aborted state).
-            const insertFolder = async (folder: ParsedFolderData, parentId: string | null) => {
-                const folderRow = await tx.apiFolder.create({
+            for (let idx = 0; idx < collectionsToCreate.length; idx += 1) {
+                const parsed = collectionsToCreate[idx];
+                const collection = await tx.apiCollection.create({
                     data: {
-                        collectionId: collection.id,
-                        parentId,
-                        name: folder.name,
-                        description: folder.description,
-                        documentation: folder.documentation,
-                        folderAuth: (folder.folderAuth as Prisma.InputJsonValue) ?? undefined,
-                        order: folder.order,
+                        projectId,
+                        name: parsed.name,
+                        description: parsed.description,
+                        documentation: parsed.documentation,
+                        collectionAuth: parsed.collectionAuth ?? undefined,
+                        variables: (parsed.variables as Prisma.InputJsonValue) ?? undefined,
+                        order: baseOrder + idx,
+                        createdById,
                     },
                 });
-                folderCount += 1;
-                queueRequests(folder.requests, folderRow.id);
-                for (const child of folder.folders) {
-                    await insertFolder(child, folderRow.id);
+                collectionIds.push(collection.id);
+
+                // Auto-grant creator `manage` access when created via pre-creation grant (matches createProjectCollection).
+                if (!caps.isFullAdmin && !caps.canManageCollections) {
+                    if (actor.kind === 'staff') {
+                        await tx.apiCollectionAccess.create({
+                            data: {
+                                collectionId: collection.id,
+                                userId: actor.userId,
+                                level: 'manage',
+                                grantedById: actor.userId,
+                                grantedByType: 'staff',
+                            },
+                        });
+                    } else if (actor.kind === 'client_member') {
+                        await tx.apiCollectionAccess.create({
+                            data: {
+                                collectionId: collection.id,
+                                clientTeamMemberId: actor.memberId,
+                                level: 'manage',
+                                grantedById: actor.memberId,
+                                grantedByType: 'client_member',
+                            },
+                        });
+                    }
                 }
-            };
 
-            queueRequests(parsed.root.requests, null);
-            for (const folder of parsed.root.folders) {
-                await insertFolder(folder, null);
+                const requestRows: Prisma.ApiRequestCreateManyInput[] = [];
+                const queueRequests = (requests: ParsedRequestData[], folderId: string | null) => {
+                    for (const request of requests) {
+                        requestRows.push({
+                            collectionId: collection.id,
+                            folderId,
+                            name: request.name,
+                            method: request.method,
+                            url: request.url,
+                            headers: (request.headers as Prisma.InputJsonValue) ?? undefined,
+                            queryParams: (request.queryParams as Prisma.InputJsonValue) ?? undefined,
+                            body: (request.body as Prisma.InputJsonValue) ?? undefined,
+                            auth: (request.auth as Prisma.InputJsonValue) ?? undefined,
+                            documentation: request.documentation,
+                            order: request.order,
+                        });
+                    }
+                };
+
+                queueRequests(parsed.root.requests, null);
+
+                // Insert folders depth-by-depth in batches so nested hierarchies complete in a few SQL calls.
+                let level: Array<{ folder: ParsedFolderData; parentId: string | null }> = parsed.root.folders.map((folder) => ({
+                    folder,
+                    parentId: null,
+                }));
+
+                while (level.length > 0) {
+                    const nextLevel: Array<{ folder: ParsedFolderData; parentId: string | null }> = [];
+                    if (supportsBatchFolders) {
+                        const assigned = level.map(({ folder, parentId }) => ({
+                            id: randomUUID(),
+                            folder,
+                            parentId,
+                        }));
+                        const folderRows: Prisma.ApiFolderCreateManyInput[] = assigned.map(({ id, folder, parentId }) => ({
+                            id,
+                            collectionId: collection.id,
+                            parentId,
+                            name: folder.name,
+                            description: folder.description,
+                            documentation: folder.documentation,
+                            folderAuth: (folder.folderAuth as Prisma.InputJsonValue) ?? undefined,
+                            order: folder.order,
+                        }));
+                        for (let i = 0; i < folderRows.length; i += REQUEST_BATCH_SIZE) {
+                            await (tx.apiFolder as any).createMany({ data: folderRows.slice(i, i + REQUEST_BATCH_SIZE) });
+                        }
+                        for (const { id, folder } of assigned) {
+                            totalFolders += 1;
+                            queueRequests(folder.requests, id);
+                            for (const child of folder.folders) {
+                                nextLevel.push({ folder: child, parentId: id });
+                            }
+                        }
+                    } else {
+                        const createdPairs = await Promise.all(
+                            level.map(async ({ folder, parentId }) => {
+                                const folderRow = await tx.apiFolder.create({
+                                    data: {
+                                        collectionId: collection.id,
+                                        parentId,
+                                        name: folder.name,
+                                        description: folder.description,
+                                        documentation: folder.documentation,
+                                        folderAuth: (folder.folderAuth as Prisma.InputJsonValue) ?? undefined,
+                                        order: folder.order,
+                                    },
+                                });
+                                return { folder, id: folderRow.id };
+                            }),
+                        );
+                        for (const { folder, id } of createdPairs) {
+                            totalFolders += 1;
+                            queueRequests(folder.requests, id);
+                            for (const child of folder.folders) {
+                                nextLevel.push({ folder: child, parentId: id });
+                            }
+                        }
+                    }
+                    level = nextLevel;
+                }
+
+                for (let i = 0; i < requestRows.length; i += REQUEST_BATCH_SIZE) {
+                    const batch = requestRows.slice(i, i + REQUEST_BATCH_SIZE);
+                    const result = await tx.apiRequest.createMany({ data: batch });
+                    totalRequests += typeof result?.count === 'number' ? result.count : batch.length;
+                }
             }
 
-            let requestCount = 0;
-            for (let i = 0; i < requestRows.length; i += REQUEST_BATCH_SIZE) {
-                const batch = requestRows.slice(i, i + REQUEST_BATCH_SIZE);
-                const result = await tx.apiRequest.createMany({ data: batch });
-                requestCount += typeof result?.count === 'number' ? result.count : batch.length;
-            }
-
-            return { collectionId: collection.id, folders: folderCount, requests: requestCount };
+            return { collectionIds, folders: totalFolders, requests: totalRequests };
         },
-        { timeout: 30_000 },
+        { timeout: 120_000 },
     );
 }
 
@@ -941,15 +1024,20 @@ export const importPostmanCollection = async (req: ApiCollectionIoRequest, res: 
         }
 
         const raw = readJsonPayload(req, 'Postman collection JSON is required (multipart file or raw body)');
-        const payload =
-            raw && typeof raw === 'object' && !Array.isArray(raw) && (raw as any).collection !== undefined
-                ? (raw as any).collection
-                : raw;
+        const payloads = extractPostmanCollectionPayloads(raw);
+        const sharedCtx: ParseContext = { warnings: [], requestCount: 0 };
+        const parsedList = payloads.map((entry) => parsePostmanCollection(entry, sharedCtx));
+        const result = await createCollectionsFromImport(projectId, actor, caps, parsedList);
 
-        const parsed = parsePostmanCollection(payload);
-        const result = await createCollectionFromImport(projectId, actor, caps, parsed);
-
-        res.status(201).json({ ...result, warnings: capWarnings(parsed.warnings) });
+        res.status(201).json({
+            collectionId: result.collectionIds[0],
+            ...(result.collectionIds.length > 1
+                ? { collectionIds: result.collectionIds, collections: result.collectionIds.length }
+                : {}),
+            folders: result.folders,
+            requests: result.requests,
+            warnings: capWarnings(sharedCtx.warnings),
+        });
     } catch (error) {
         errorResponse(res, error);
     }

@@ -8,6 +8,7 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { StorageService } from '../services/storage.service';
 import { recordProjectActivity } from '../services/project-activity.service';
+import { NotificationService } from '../services/notification.service';
 import { userIsPlatformAdmin } from '../utils/role-validation';
 import { DEFAULT_PROJECT_STATUSES } from '../utils/project-status';
 import { escapeCsvFormula, withCsvBom } from '../utils/csv';
@@ -703,6 +704,9 @@ export const updateProject = async (req: AuthRequest, res: Response) => {
             where: { id },
             data
         });
+        if (settings !== undefined) {
+            NotificationService.emitPortalProjectUpdate?.(id, 'PROJECT_UPDATED', { projectId: id });
+        }
         res.json(project);
     } catch (error: any) {
         console.error("Update Project Error:", error);

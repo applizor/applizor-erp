@@ -34,6 +34,24 @@ const isTodoCategory = async (projectId: string, status?: string | null): Promis
     return status === 'todo' || status === 'backlog';
 };
 
+const sanitizePortalTask = (task: any) => {
+    if (!task || typeof task !== 'object') return task;
+    const {
+        estimateHours: _eh,
+        storyPoints: _sp,
+        externalId: _eid,
+        externalProvider: _ep,
+        externalThreadId: _et,
+        externalChannelId: _ec,
+        outlookEventId: _oe,
+        lastReminderAt: _lr,
+        createdById: _cb,
+        assignedToId: _at,
+        ...safeTask
+    } = task;
+    return safeTask;
+};
+
 const ALLOWED_PRIORITIES = new Set(['low', 'medium', 'high', 'urgent', 'critical']);
 
 const SAFE_PORTAL_TASK_PROJECT_SELECT = {
@@ -430,7 +448,7 @@ export const createPortalTask = async (req: ClientAuthRequest, res: Response) =>
             creatorName: req.client.name
         }).catch(err => console.error('Portal automation error:', err));
 
-        res.status(201).json(task);
+        res.status(201).json(sanitizePortalTask(task));
 
     } catch (error) {
         console.error("Portal: Create Task Error", error);
@@ -487,7 +505,7 @@ export const getPortalTasks = async (req: ClientAuthRequest, res: Response) => {
             take: parseListLimit(req.query.limit, 200, 500),
         });
 
-        res.json(tasks);
+        res.json(tasks.map(sanitizePortalTask));
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch tasks' });
     }
@@ -624,7 +642,7 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
             access.project.companyId,
         ).catch((err) => console.error('Portal assignment email error:', err));
 
-        res.json(updated);
+        res.json(sanitizePortalTask(updated));
     } catch (error) {
         console.error("Portal: Update Task Error", error);
         res.status(500).json({ error: 'Failed to update task' });
@@ -639,6 +657,15 @@ export const getPortalProjectMembers = async (req: ClientAuthRequest, res: Respo
         const access = await getProjectAccess(req.portalActor!, projectId);
 
         if (!access) return res.status(403).json({ error: 'Access denied' });
+
+        // Respect Project Settings Client Portal visibility toggle (default hidden)
+        const projectConfig = await prisma.project.findFirst({
+            where: { id: access.project.id },
+            select: { settings: true },
+        });
+        if ((projectConfig?.settings as any)?.portal?.showDeliveryTeam !== true) {
+            return res.json([]);
+        }
 
         const members = await prisma.projectMember.findMany({
             where: { projectId: access.project.id },
@@ -794,17 +821,8 @@ export const getPortalTaskDetails = async (req: ClientAuthRequest, res: Response
         const {
             customFieldValues,
             checklistItems,
-            estimateHours: _eh,
-            externalId: _eid,
-            externalProvider: _ep,
-            externalThreadId: _et,
-            externalChannelId: _ec,
-            outlookEventId: _oe,
-            lastReminderAt: _lr,
-            createdById: _cb,
-            assignedToId: _at,
             ...taskRest
-        } = task as any;
+        } = sanitizePortalTask(task);
         const checklist = checklistItems || [];
         res.json({
             ...taskRest,

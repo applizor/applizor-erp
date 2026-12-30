@@ -11,6 +11,8 @@ import { runWithoutCompanyContext } from '../utils/context';
 import { getCompanyDefaultsForCountry } from '../services/locale.service';
 import { getCountryFiscalDefaults } from '../utils/fiscal-year';
 import { normalizeEnabledModules } from '../utils/module-flags';
+import { stripCompanySecrets } from '../utils/company-safe';
+import { userIsPlatformAdmin } from '../utils/role-validation';
 import { getPostingAccount, POSTING_ROLES, seedDefaultPostingMappings } from '../services/posting-account.service';
 import { StatutoryRuleService } from '../services/statutory-rule.service';
 import { EMAIL_TEMPLATE_DEFAULTS } from '../services/email-template.registry';
@@ -120,7 +122,7 @@ export const listTenants = async (req: AuthRequest, res: Response) => {
         ]);
 
         res.json({
-            tenants: companies,
+            tenants: companies.map((company) => stripCompanySecrets(company)),
             pagination: {
                 page: parseInt(page as string),
                 limit: parseInt(limit as string),
@@ -137,6 +139,33 @@ export const listTenants = async (req: AuthRequest, res: Response) => {
 export const getTenant = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
+        const isPlatformAdmin = userIsPlatformAdmin(req.user);
+
+        if (!isPlatformAdmin) {
+            if (!req.user?.companyId || req.user.companyId !== id) {
+                return res.status(403).json({ error: 'Access denied' });
+            }
+            const tenantSummary = await prisma.company.findUnique({
+                where: { id },
+                select: {
+                    id: true,
+                    name: true,
+                    legalName: true,
+                    currency: true,
+                    isActive: true,
+                    isPlatform: true,
+                    _count: { select: { users: true, employees: true } },
+                    tenantSubscription: { include: { plan: true } },
+                    countryData: true,
+                    stateData: true,
+                },
+            });
+            if (!tenantSummary) return res.status(404).json({ error: 'Tenant not found' });
+            if (tenantSummary.isPlatform) return res.status(403).json({ error: 'Access denied' });
+            const { isPlatform: _isPlatform, ...safeTenant } = tenantSummary;
+            return res.json(safeTenant);
+        }
+
         const company = await prisma.company.findUnique({
             where: { id },
             include: {
@@ -149,7 +178,7 @@ export const getTenant = async (req: AuthRequest, res: Response) => {
         });
 
         if (!company) return res.status(404).json({ error: 'Tenant not found' });
-        res.json(company);
+        res.json(stripCompanySecrets(company));
     } catch (error) {
         console.error('Get tenant error:', error);
         res.status(500).json({ error: 'Failed to get tenant' });

@@ -141,7 +141,7 @@ function SetPasswordContent() {
   return (
     <PortalAuthScreen
       title="Set your password"
-      subtitle="Welcome to the client portal. Choose a password to activate your account."
+      subtitle="Welcome to the project portal. Choose a password to activate your account."
     >
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         {email && (

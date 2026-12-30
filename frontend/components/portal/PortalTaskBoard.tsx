@@ -1,7 +1,14 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { DragDropContext, Draggable, DropResult } from '@hello-pangea/dnd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    DragDropContext,
+    Draggable,
+    DraggableProvided,
+    DraggableRubric,
+    DraggableStateSnapshot,
+    DropResult,
+} from '@hello-pangea/dnd';
 import {
     CheckCircle2,
     Clock,
@@ -202,7 +209,7 @@ export default function PortalTaskBoard({
         );
     };
 
-    const renderAssignees = (task: any) => {
+    const renderAssignees = useCallback((task: any) => {
         const clientList: Array<{ id: string; name: string }> = (task.clientAssignees || [])
             .map((ca: any) => ca.clientTeamMember)
             .filter(Boolean);
@@ -225,7 +232,7 @@ export default function PortalTaskBoard({
                     <span
                         key={`c-${cm.id}`}
                         className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700"
-                        title={`${cm.name} (Client Team)`}
+                        title={`${cm.name} (Team)`}
                     >
                         {getInitials(cm.name)}
                     </span>
@@ -236,7 +243,7 @@ export default function PortalTaskBoard({
                         <span
                             key={`s-${emp.id}`}
                             className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 border border-white text-[10px] font-semibold text-slate-700"
-                            title={`${fullName} (Delivery Team)`}
+                            title={fullName}
                         >
                             {getInitials(fullName)}
                         </span>
@@ -249,7 +256,7 @@ export default function PortalTaskBoard({
                 )}
             </div>
         );
-    };
+    }, []);
 
     const moveTaskToStatus = async (taskId: string, nextStatusKey: string, nextPosition?: number) => {
         if (!canManage) {
@@ -429,6 +436,69 @@ export default function PortalTaskBoard({
                 </div>
             </form>
         </Dialog>
+    );
+
+    const boardTasksById = useMemo(() => {
+        const map = new Map<string, any>();
+        for (const t of boardTasks) map.set(t.id, t);
+        return map;
+    }, [boardTasks]);
+
+    const renderPortalTaskClone = useCallback(
+        (provided: DraggableProvided, snapshot: DraggableStateSnapshot, rubric: DraggableRubric) => {
+            const task = boardTasksById.get(rubric.draggableId);
+            if (!task) return null;
+            return (
+                <div
+                    ref={provided.innerRef}
+                    {...provided.draggableProps}
+                    {...provided.dragHandleProps}
+                    style={{
+                        ...provided.draggableProps.style,
+                        zIndex: 5000,
+                        boxShadow: snapshot.isDropAnimating
+                            ? '0 8px 20px -8px rgba(15, 23, 42, 0.18)'
+                            : '0 18px 40px -12px rgba(15, 23, 42, 0.28), 0 0 0 2px rgba(59, 130, 246, 0.24)',
+                    }}
+                    className={`kanban-card kanban-card-clone p-3 rounded-xl bg-white/95 border border-primary-400 select-none ${
+                        snapshot.isDropAnimating ? 'is-drop-animating' : 'is-dragging'
+                    }`}
+                >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <span
+                                className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                            >
+                                {task.priority || 'medium'}
+                            </span>
+                            {task.type && (
+                                <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize bg-slate-100 text-slate-600">
+                                    {task.type}
+                                </span>
+                            )}
+                        </div>
+                        <span className="font-mono text-[10.5px] text-slate-400 shrink-0">
+                            #{task.id?.slice(0, 6).toUpperCase()}
+                        </span>
+                    </div>
+                    <h4 className="text-[13px] font-semibold text-slate-800 leading-snug mb-2 line-clamp-2">
+                        {task.title}
+                    </h4>
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <div className="flex items-center gap-2 min-w-0">
+                            {(task.updatedAt || task.createdAt) && (
+                                <span className="inline-flex items-center gap-1 truncate">
+                                    <Clock size={10} className="shrink-0" />
+                                    {formatTaskDateTime(task.updatedAt || task.createdAt)}
+                                </span>
+                            )}
+                        </div>
+                        <div className="shrink-0">{renderAssignees(task)}</div>
+                    </div>
+                </div>
+            );
+        },
+        [boardTasksById, renderAssignees]
     );
 
     if (boardTasks.length === 0 && (viewMode === 'table' || isReviewQueue)) {
@@ -783,7 +853,11 @@ export default function PortalTaskBoard({
                                     </span>
                                 </div>
 
-                                <StrictModeDroppable droppableId={col.key}>
+                                <StrictModeDroppable
+                                    droppableId={col.key}
+                                    isDropDisabled={!canManage}
+                                    renderClone={renderPortalTaskClone}
+                                >
                                     {(provided, snapshot) => (
                                         <div
                                             ref={provided.innerRef}
@@ -805,13 +879,13 @@ export default function PortalTaskBoard({
                                                                 {...provided.draggableProps}
                                                                 {...provided.dragHandleProps}
                                                                 onClick={() => onTaskClick(task)}
-                                                                className={`kanban-card p-3 rounded-xl bg-white/95 border shadow-sm transition-all select-none ${
+                                                                className={`kanban-card p-3 rounded-xl bg-white/95 border shadow-sm select-none ${
                                                                     canManage
                                                                         ? 'cursor-grab hover:border-primary-300'
                                                                         : 'cursor-pointer hover:border-slate-300'
                                                                 } ${
                                                                     snapshot.isDragging
-                                                                        ? 'is-dragging border-primary-400 shadow-lg'
+                                                                        ? 'is-dragging border-primary-400 shadow-lg opacity-40'
                                                                         : 'border-slate-200/80'
                                                                 }`}
                                                             >

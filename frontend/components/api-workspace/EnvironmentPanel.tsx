@@ -35,6 +35,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
 import {
+    API_IMPORT_MAX_BYTES,
     apiErrorMessage,
     apiWorkspaceApi,
     environmentVariables,
@@ -317,6 +318,10 @@ export function EnvironmentPanel({
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
+        if (file.size > API_IMPORT_MAX_BYTES) {
+            toast.error('Import file must be at most 25MB');
+            return;
+        }
         setImporting(true);
         try {
             const targetScope = canCreateProjectEnv ? 'project' : 'personal';

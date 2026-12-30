@@ -758,7 +758,7 @@ export default function PortalTeamPage() {
           {!selectedProjectId ? (
             <div className="p-8 text-center text-slate-500 text-[13px] flex flex-col items-center gap-2">
               <Briefcase size={20} className="text-slate-300" aria-hidden="true" />
-              Select a project to view and manage client team access.
+              Select a project to view and manage team access.
             </div>
           ) : projectRolesLoading ? (
             <div className="p-8 flex justify-center">
@@ -766,7 +766,7 @@ export default function PortalTeamPage() {
             </div>
           ) : projectRoles.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-[13px]">
-              No client team members have access to this project yet.
+              No team members have access to this project yet.
             </div>
           ) : (
             <>

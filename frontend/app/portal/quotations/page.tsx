@@ -90,7 +90,7 @@ export default function PortalQuotations() {
             <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
                 <ShieldAlert className="mx-auto text-amber-500" size={32} />
                 <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
-                <p className="text-sm text-slate-600">Quotations are available only to the primary client administrator.</p>
+                <p className="text-sm text-slate-600">Quotations are available only to the account administrator.</p>
                 <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
             </div>
         );

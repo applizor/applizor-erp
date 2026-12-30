@@ -165,7 +165,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
             <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
                 <ShieldAlert className="mx-auto text-amber-500" size={32} />
                 <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
-                <p className="text-sm text-slate-600">Quotations are available only to the primary client administrator.</p>
+                <p className="text-sm text-slate-600">Quotations are available only to the account administrator.</p>
                 <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
             </div>
         );
@@ -237,7 +237,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-8">
                             <div>
                                 <h3 className="text-xs font-medium text-slate-400 mb-1.5 leading-none">Prepared for</h3>
-                                <p className="text-sm font-semibold text-slate-900 leading-none">{quotation.lead?.name || 'Client'}</p>
+                                <p className="text-sm font-semibold text-slate-900 leading-none">{quotation.lead?.name || 'Account Owner'}</p>
                                 <p className="text-xs text-slate-500 mt-1">{quotation.lead?.company || ''}</p>
                                 <p className="text-xs text-slate-400">{quotation.lead?.email || ''}</p>
                             </div>

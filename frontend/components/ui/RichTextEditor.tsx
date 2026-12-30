@@ -636,7 +636,7 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                     {linkPopoverOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setLinkPopoverOpen(false)} />
-                            <div className="absolute left-0 mt-1.5 p-2 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 flex items-center gap-1.5 w-64">
+                            <div className="absolute right-0 sm:left-0 mt-1.5 p-2 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 flex items-center gap-1.5 w-64">
                                 <input
                                     type="text"
                                     value={linkUrl}

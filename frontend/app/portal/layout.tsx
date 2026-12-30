@@ -335,7 +335,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         ? `glass-sidebar border-r ${isDarkGlass ? 'border-white/10' : 'border-white/75'}`
                         : 'md:bg-white/[0.58] border-r border-white/75 text-[#334155]'}
                 `}
-                aria-label="Client portal navigation"
+                aria-label="Workspace portal navigation"
             >
                 {/* Brand Header */}
                 <div className="h-14 flex items-center justify-between px-4 gap-2.5 shrink-0">
@@ -344,10 +344,25 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         onClick={() => setIsSidebarOpen(false)}
                         className="flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 rounded-lg"
                     >
-                        <ApplizorMark size="sm" dark={isDarkGlass} />
+                        {user?.companyName ? (
+                            <div
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0 border ${
+                                    isDarkGlass
+                                        ? 'bg-sky-500/15 text-sky-300 border-sky-400/30'
+                                        : 'bg-[#111827] text-white border-white/80'
+                                }`}
+                                aria-hidden="true"
+                            >
+                                {user.companyName.trim().charAt(0).toUpperCase()}
+                            </div>
+                        ) : (
+                            <ApplizorMark size="sm" dark={isDarkGlass} />
+                        )}
                         <div className="min-w-0">
-                            <h1 className={`text-[14px] font-semibold tracking-[-0.02em] leading-tight truncate ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>Applizor</h1>
-                            <p className={`text-[11px] font-normal leading-tight truncate ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Client Portal</p>
+                            <h1 className={`text-[14px] font-semibold tracking-[-0.02em] leading-tight truncate ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>
+                                {user?.companyName || 'Workspace'}
+                            </h1>
+                            <p className={`text-[11px] font-normal leading-tight truncate ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Project Portal</p>
                         </div>
                     </Link>
                     <button
@@ -449,7 +464,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         </button>
 
                         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 text-[12.5px]">
-                            <span className="hidden sm:inline text-[#64748b] font-normal shrink-0">Client Portal</span>
+                            <span className="hidden sm:inline text-[#64748b] font-normal shrink-0">Project Portal</span>
                             <ChevronRight size={13} className="hidden sm:inline text-[#94a3b8] shrink-0" aria-hidden="true" />
                             {breadcrumbs.map((crumb, idx) => {
                                 const isLast = idx === breadcrumbs.length - 1;
@@ -490,7 +505,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                                 {avatarInitial}
                             </div>
                             <div className="hidden lg:block leading-tight min-w-0 max-w-[140px]">
-                                <p className="text-[12px] font-medium text-[#0f172a] truncate">{user?.name || 'Client'}</p>
+                                <p className="text-[12px] font-medium text-[#0f172a] truncate">{user?.name || 'Member'}</p>
                             </div>
                         </div>
                     </div>

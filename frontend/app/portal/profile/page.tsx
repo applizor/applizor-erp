@@ -112,8 +112,8 @@ export default function PortalProfilePage() {
 
   const typeLabel = actor
     ? actor.isMainClient
-      ? 'Client Admin'
-      : 'Client Team Member'
+      ? 'Account Admin'
+      : 'Team Member'
     : '';
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -209,7 +209,7 @@ export default function PortalProfilePage() {
               </dt>
               <dd className="text-[12.5px] font-semibold text-[#0f172a] inline-flex items-center gap-1.5">
                 <Building2 size={13} aria-hidden="true" />
-                Client Portal
+                Project Portal
               </dd>
             </div>
           </dl>

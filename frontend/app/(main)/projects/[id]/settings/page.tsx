@@ -130,6 +130,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     // Permissions matrix — schema + defaults come from lib/project-permissions.ts
     // (same source the hook uses), so the editor can never drift from the gates.
     const [permissions, setPermissions] = useState<ProjectPermissionMatrix>(() => mergeProjectPermissions());
+    const [showDeliveryTeamInPortal, setShowDeliveryTeamInPortal] = useState(false);
+    const [savingPortalVisibility, setSavingPortalVisibility] = useState(false);
 
     useEffect(() => {
         fetchSettings();
@@ -206,6 +208,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                 // keys; merging keeps them present (and saved) instead of dropping them.
                 setPermissions(mergeProjectPermissions(res.data.settings.permissions));
             }
+            setShowDeliveryTeamInPortal(res.data?.settings?.portal?.showDeliveryTeam === true);
         } catch (error) {
             console.error(error);
             toast.error('Failed to load project settings');
@@ -272,6 +275,36 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             toast.error('Failed to save permissions');
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleToggleDeliveryTeamInPortal = async (nextValue: boolean) => {
+        if (!canEditSettings || savingPortalVisibility) return;
+        const previous = showDeliveryTeamInPortal;
+        setShowDeliveryTeamInPortal(nextValue);
+        setSavingPortalVisibility(true);
+        try {
+            const nextSettings = {
+                ...(project?.settings || {}),
+                portal: {
+                    ...((project?.settings && project.settings.portal) || {}),
+                    showDeliveryTeam: nextValue,
+                },
+            };
+            await api.put(`/projects/${params.id}`, {
+                settings: nextSettings,
+            });
+            setProject((prev: any) => (prev ? { ...prev, settings: nextSettings } : prev));
+            toast.success(
+                nextValue
+                    ? 'Delivery team will be shown in Client Portal'
+                    : 'Delivery team hidden from Client Portal'
+            );
+        } catch (error: any) {
+            setShowDeliveryTeamInPortal(previous);
+            toast.error(error?.response?.data?.error || 'Failed to update Client Portal setting');
+        } finally {
+            setSavingPortalVisibility(false);
         }
     };
 
@@ -769,6 +802,38 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                 <input type="checkbox" className="rounded border-slate-300 text-[#111827] h-4 w-4" defaultChecked />
                             </label>
                         </div>
+                    </div>
+
+                    <div className="ent-card p-5 space-y-3.5">
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 inline-flex items-center justify-center">
+                                <Eye size={13} aria-hidden="true" />
+                            </span>
+                            Client portal visibility
+                        </h3>
+                        <label
+                            className={`flex items-start justify-between gap-3 p-3 bg-white/70 rounded-xl border border-slate-900/[0.08] transition-colors ${
+                                canEditSettings && !savingPortalVisibility
+                                    ? 'cursor-pointer hover:bg-white'
+                                    : 'opacity-70 cursor-not-allowed'
+                            }`}
+                        >
+                            <div className="min-w-0">
+                                <span className="block text-xs font-medium text-slate-900">
+                                    Show delivery team to client
+                                </span>
+                                <span className="block text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                                    Display assigned internal staff under the Client Portal Team tab. Off by default.
+                                </span>
+                            </div>
+                            <input
+                                type="checkbox"
+                                className="rounded border-slate-300 text-[#111827] h-4 w-4 mt-0.5 shrink-0"
+                                checked={showDeliveryTeamInPortal}
+                                disabled={!canEditSettings || savingPortalVisibility}
+                                onChange={(e) => void handleToggleDeliveryTeamInPortal(e.target.checked)}
+                            />
+                        </label>
                     </div>
 
                     <div className="ent-card p-5 bg-rose-50/35 border-rose-200/70 space-y-3.5">

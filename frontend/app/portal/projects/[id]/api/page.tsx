@@ -9,9 +9,9 @@
  * - Collection CRUD, folder sharing, docs, environments (Project + Personal), history & Access Matrix!
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Code2, FileText, History, Plus, RefreshCw, ShieldCheck, Trash2, Variable } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -50,6 +50,10 @@ import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
 import { MarkdownDocPanel } from '@/components/api-workspace/MarkdownView';
 
 type PageTab = 'workbench' | 'environments' | 'history';
+const PORTAL_API_TABS: readonly PageTab[] = ['workbench', 'environments', 'history'];
+const resolvePortalApiTab = (raw: string | null): PageTab =>
+    raw && (PORTAL_API_TABS as readonly string[]).includes(raw) ? (raw as PageTab) : 'workbench';
+
 type Selection =
     | { kind: 'collection'; id: string }
     | { kind: 'folder'; id: string }
@@ -57,13 +61,35 @@ type Selection =
     | { kind: 'doc'; id: string }
     | null;
 
-export default function PortalProjectApiWorkspacePage() {
+function PortalProjectApiWorkspaceContent() {
     const params = useParams();
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
     const projectId = String(params?.id || '');
     const toast = useToast();
     const { confirm } = useConfirm();
 
-    const [activeTab, setActiveTab] = useState<PageTab>('workbench');
+    const [activeTab, setActiveTab] = useState<PageTab>(() => resolvePortalApiTab(searchParams.get('tab')));
+
+    useEffect(() => {
+        setActiveTab(resolvePortalApiTab(searchParams.get('tab')));
+    }, [searchParams]);
+
+    const handleTabChange = useCallback(
+        (nextTab: PageTab) => {
+            setActiveTab(nextTab);
+            const next = new URLSearchParams(searchParams.toString());
+            if (nextTab === 'workbench') {
+                next.delete('tab');
+            } else {
+                next.set('tab', nextTab);
+            }
+            const qs = next.toString();
+            router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [searchParams, router, pathname],
+    );
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -221,7 +247,7 @@ export default function PortalProjectApiWorkspacePage() {
             setEditorDirty(false);
         }
         setSelection(next);
-        setActiveTab('workbench');
+        if (activeTab !== 'workbench') handleTabChange('workbench');
     };
 
     const selectedEnv = useMemo(
@@ -386,7 +412,7 @@ export default function PortalProjectApiWorkspacePage() {
                         <button
                             key={t.key}
                             type="button"
-                            onClick={() => setActiveTab(t.key as PageTab)}
+                            onClick={() => handleTabChange(t.key as PageTab)}
                             data-active={activeTab === t.key ? 'true' : 'false'}
                             className="ent-seg-tab inline-flex items-center gap-1.5"
                         >
@@ -791,5 +817,13 @@ export default function PortalProjectApiWorkspacePage() {
 
             {/* Share dialog intentionally omitted: API access is staff-controlled */}
         </div>
+    );
+}
+
+export default function PortalProjectApiWorkspacePage() {
+    return (
+        <Suspense fallback={null}>
+            <PortalProjectApiWorkspaceContent />
+        </Suspense>
     );
 }

@@ -95,7 +95,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
             <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
                 <ShieldAlert className="mx-auto text-amber-500" size={32} />
                 <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
-                <p className="text-sm text-slate-600">Invoices are available only to the primary client administrator.</p>
+                <p className="text-sm text-slate-600">Invoices are available only to the account administrator.</p>
                 <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
             </div>
         );
@@ -149,7 +149,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                         <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
                             <div>
                                 <h3 className="text-xs font-semibold text-slate-500 mb-1">Billed To</h3>
-                                <p className="text-sm font-semibold text-slate-900">{invoice.client?.name || 'Client'}</p>
+                                <p className="text-sm font-semibold text-slate-900">{invoice.client?.name || 'Account Owner'}</p>
                                 <p className="text-xs text-slate-500 mt-1">{invoice.client?.company}</p>
                                 <p className="text-xs text-slate-500">{invoice.client?.email}</p>
                             </div>

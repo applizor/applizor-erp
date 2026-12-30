@@ -14,8 +14,8 @@
  * - Realtime Socket.IO refresh on `API_WORKSPACE_UPDATED`!
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
     Code2,
     Eye,
@@ -38,12 +38,14 @@ import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { useSocket } from '@/context/SocketContext';
 import {
+    API_IMPORT_MAX_BYTES,
     apiErrorDetails,
     apiErrorMessage,
     apiWorkspaceApi,
     environmentVariables,
     hasApiAccess,
     httpStatusOf,
+    normalizeImportSummary,
     type ApiAccessScope,
     type ApiCollectionDetail,
     type ApiCollectionNode,
@@ -69,6 +71,10 @@ import { AccessPanel } from '@/components/api-workspace/AccessPanel';
 import { ApiAccessMatrix } from '@/components/api-workspace/ApiAccessMatrix';
 
 type PageTab = 'workbench' | 'environments' | 'history' | 'access';
+const STAFF_API_TABS: readonly PageTab[] = ['workbench', 'environments', 'history', 'access'];
+const resolveStaffApiTab = (raw: string | null): PageTab =>
+    raw && (STAFF_API_TABS as readonly string[]).includes(raw) ? (raw as PageTab) : 'workbench';
+
 type Selection =
     | { kind: 'collection'; id: string }
     | { kind: 'folder'; id: string }
@@ -76,15 +82,37 @@ type Selection =
     | { kind: 'doc'; id: string }
     | null;
 
-export default function ProjectApiWorkspacePage() {
+function ProjectApiWorkspaceContent() {
     const params = useParams();
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
     const projectId = String(params?.id || '');
     const toast = useToast();
     const { confirm } = useConfirm();
     const { socket } = useSocket();
     const importInputRef = useRef<HTMLInputElement>(null);
 
-    const [activeTab, setActiveTab] = useState<PageTab>('workbench');
+    const [activeTab, setActiveTab] = useState<PageTab>(() => resolveStaffApiTab(searchParams.get('tab')));
+
+    useEffect(() => {
+        setActiveTab(resolveStaffApiTab(searchParams.get('tab')));
+    }, [searchParams]);
+
+    const handleTabChange = useCallback(
+        (nextTab: PageTab) => {
+            setActiveTab(nextTab);
+            const next = new URLSearchParams(searchParams.toString());
+            if (nextTab === 'workbench') {
+                next.delete('tab');
+            } else {
+                next.set('tab', nextTab);
+            }
+            const qs = next.toString();
+            router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        },
+        [searchParams, router, pathname],
+    );
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -301,7 +329,7 @@ export default function ProjectApiWorkspacePage() {
             setEditorDirty(false);
         }
         setSelection(next);
-        setActiveTab('workbench');
+        if (activeTab !== 'workbench') handleTabChange('workbench');
     };
 
     const selectedEnv = useMemo(
@@ -622,10 +650,35 @@ export default function ProjectApiWorkspacePage() {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
+        if (file.size > API_IMPORT_MAX_BYTES) {
+            toast.error('Import file must be at most 25MB');
+            return;
+        }
         setImporting(true);
         try {
-            await apiWorkspaceApi.importPostman(projectId, file);
-            toast.success('Postman collection imported (secrets encrypted at rest)');
+            const rawRes = await apiWorkspaceApi.importPostman(projectId, file);
+            const summary = normalizeImportSummary(rawRes);
+            const importedCollectionId =
+                rawRes && typeof rawRes === 'object' && typeof (rawRes as any).collectionId === 'string'
+                    ? (rawRes as any).collectionId
+                    : null;
+            const collectionLabel =
+                typeof summary.collections === 'number' && summary.collections > 1
+                    ? `${summary.collections} collections`
+                    : 'Postman collection';
+            const countsText =
+                typeof summary.requests === 'number'
+                    ? ` (${summary.requests} request${summary.requests === 1 ? '' : 's'}, ${summary.folders ?? 0} folder${(summary.folders ?? 0) === 1 ? '' : 's'})`
+                    : '';
+            toast.success(`${collectionLabel} imported${countsText} — secrets encrypted at rest`);
+            if (summary.warnings.length > 0) {
+                toast.warning(
+                    `${summary.warnings.length} item(s) adjusted/skipped during import (first: ${summary.warnings[0]})`
+                );
+            }
+            if (importedCollectionId) {
+                setSelection({ kind: 'collection', id: importedCollectionId });
+            }
             loadAll(true);
         } catch (err) {
             toast.error(apiErrorMessage(err, 'Postman import failed'));
@@ -699,7 +752,7 @@ export default function ProjectApiWorkspacePage() {
                                 role="tab"
                                 aria-selected={active}
                                 data-active={active}
-                                onClick={() => setActiveTab(t.key)}
+                                onClick={() => handleTabChange(t.key)}
                                 className={`ent-seg-tab inline-flex items-center gap-1.5 ${
                                     active ? '!bg-[#111827] !text-white' : ''
                                 }`}
@@ -776,6 +829,7 @@ export default function ProjectApiWorkspacePage() {
                                 variant="secondary"
                                 size="sm"
                                 disabled={importing}
+                                title="Import Postman Collection JSON (v2.0 / v2.1 or workspace backup, up to 25MB and 5,000 requests)"
                                 onClick={() => importInputRef.current?.click()}
                             >
                                 <Upload className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
@@ -895,7 +949,7 @@ export default function ProjectApiWorkspacePage() {
                                             <Plus className="h-3.5 w-3.5 mr-1.5" /> New collection
                                         </Button>
                                     )}
-                                    <Button type="button" variant="secondary" size="sm" onClick={() => setActiveTab('access')}>
+                                    <Button type="button" variant="secondary" size="sm" onClick={() => handleTabChange('access')}>
                                         <KeyRound className="h-3.5 w-3.5 mr-1.5" /> Pre-creation permissions
                                     </Button>
                                 </div>
@@ -1229,5 +1283,13 @@ export default function ProjectApiWorkspacePage() {
                 )}
             </Dialog>
         </div>
+    );
+}
+
+export default function ProjectApiWorkspacePage() {
+    return (
+        <Suspense fallback={null}>
+            <ProjectApiWorkspaceContent />
+        </Suspense>
     );
 }

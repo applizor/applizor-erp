@@ -482,7 +482,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[11px] font-medium"
                                                 >
                                                     <User size={11} aria-hidden="true" />
-                                                    {ca.clientTeamMember?.name || 'Client Member'}
+                                                    {ca.clientTeamMember?.name || 'Team Member'}
                                                 </span>
                                             ))}
                                         </div>

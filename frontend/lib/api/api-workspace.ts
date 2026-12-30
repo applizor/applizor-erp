@@ -556,7 +556,8 @@ export const API_COLLECTION_IO = {
     exportCurl: (requestId: string) => `/api-workspace/requests/${requestId}/curl`,
 };
 
-export const API_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+export const API_IMPORT_MAX_BYTES = 25 * 1024 * 1024;
+export const API_IMPORT_MAX_REQUESTS = 5000;
 
 export const API_HISTORY_PATHS = {
     project: (projectId: string) => `/projects/${projectId}/api/history`,

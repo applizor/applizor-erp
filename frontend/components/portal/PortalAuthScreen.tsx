@@ -32,7 +32,7 @@ export default function PortalAuthScreen({
                 <p className="text-[14px] font-semibold tracking-[-0.02em] text-[#0f172a] leading-tight">
                   Applizor
                 </p>
-                <p className="text-[11px] text-[#64748b] leading-tight">Client Portal</p>
+                <p className="text-[11px] text-[#64748b] leading-tight">Project Portal</p>
               </div>
             </div>
 
@@ -48,7 +48,7 @@ export default function PortalAuthScreen({
 
           {/* Right Slide 02 Pastel Aurora Showcase */}
           <div
-            className="hidden md:flex md:col-span-6 p-9 flex-col justify-between relative overflow-hidden"
+            className="portal-auth-showcase hidden md:flex md:col-span-6 p-9 flex-col justify-between relative overflow-hidden"
             style={{
               backgroundImage:
                 'radial-gradient(ellipse 70% 60% at 15% 15%, rgba(196,224,255,0.85) 0%, transparent 65%), radial-gradient(ellipse 65% 55% at 85% 20%, rgba(232,214,255,0.8) 0%, transparent 65%), radial-gradient(ellipse 70% 60% at 75% 88%, rgba(255,222,202,0.88) 0%, transparent 65%), linear-gradient(135deg, #eef4ff 0%, #fff2eb 50%, #f3ecff 100%)',
@@ -57,7 +57,7 @@ export default function PortalAuthScreen({
             <div className="space-y-3">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/80 border border-white text-[11px] font-medium text-[#0f172a] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a] live-pulse-dot" />
-                Client workspace · Real-time sync
+                Project workspace · Real-time sync
               </span>
               <h2 className="text-[25px] font-semibold tracking-[-0.03em] leading-[1.2] text-[#0f172a]">
                 Projects, approvals &amp; billing in one clear view.
@@ -98,7 +98,7 @@ export default function PortalAuthScreen({
             </div>
 
             <div className="flex items-center gap-2 text-[11.5px] text-[#475569]">
-              <span>Dedicated client experience</span>
+              <span>Dedicated project workspace</span>
               <span>·</span>
               <span>Applizor Softech ERP</span>
             </div>
@@ -118,7 +118,7 @@ export default function PortalAuthScreen({
               Applizor
             </p>
             <p className="text-[11px] font-normal text-[#64748b] leading-tight">
-              Client Portal
+              Project Portal
             </p>
           </div>
         </div>

@@ -125,10 +125,28 @@ describe('portal project payload DTO (PM-1 fix 6)', () => {
         expect(project.name).toBe('Project 1');
         expect(project.currency).toBe('INR');
         expect(project._count).toEqual({ tasks: 5, members: 3 });
+        expect(project.showDeliveryTeamInPortal).toBe(false);
+        expect(project.members).toEqual([]);
         expect(project.clientMembers[0].clientTeamMember.name).toBe('Team Member');
         for (const leaked of ['budget', 'actualRevenue', 'actualExpenses', 'settings', 'gitRepoUrl', 'systemPath', 'gitBranch']) {
             expect(project).not.toHaveProperty(leaked);
         }
+    });
+
+    it('delivery team tab tabhi dikhta hai jab settings.portal.showDeliveryTeam === true ho', async () => {
+        (prisma.project.findMany as jest.Mock).mockImplementationOnce(async ({ select }: any) => [
+            applySelect(select, {
+                ...FULL_PROJECT,
+                settings: { ...FULL_PROJECT.settings, portal: { showDeliveryTeam: true } },
+            }),
+        ]);
+        const res = mockRes();
+        await getMyProjects(reqFor(mainClient), res);
+
+        const project = (res.json as jest.Mock).mock.calls[0][0][0];
+        expect(project.showDeliveryTeamInPortal).toBe(true);
+        expect(project.members).toHaveLength(1);
+        expect(project).not.toHaveProperty('settings');
     });
 
     it('main client ko invoices mil sakte hain (billing main client ke paas)', async () => {

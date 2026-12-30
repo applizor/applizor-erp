@@ -13,7 +13,7 @@ jest.mock('@/prisma/client', () => ({
     employee: { findFirst: jest.fn(), findUnique: jest.fn() },
     projectMember: { findFirst: jest.fn() },
     apiCollection: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
-    apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
+    apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), createMany: jest.fn() },
     apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), createMany: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
@@ -255,6 +255,13 @@ beforeEach(() => {
     (prisma.apiFolder.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(folders, args));
     (prisma.apiFolder.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(folders, args));
     (prisma.apiFolder.create as jest.Mock).mockImplementation(createRow(folders, 'newf'));
+    (prisma.apiFolder.createMany as jest.Mock).mockImplementation(async (args: any) => {
+        const data = Array.isArray(args?.data) ? args.data : [];
+        for (const item of data) {
+            folders.push({ id: item.id || `newf-${++seq}`, ...item });
+        }
+        return { count: data.length };
+    });
 
     (prisma.apiRequest.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(requests, args));
     (prisma.apiRequest.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(requests, args));
@@ -443,9 +450,9 @@ describe('POST /import-postman', () => {
         expect(requests.some((row) => row.url === 'https://x.test/b')).toBe(false);
     });
 
-    it('rejects more than 500 requests with 400 and creates nothing', async () => {
+    it('rejects more than 5000 requests with 400 and creates nothing', async () => {
         const collectionsBefore = collections.length;
-        const item = Array.from({ length: 501 }, (_, index) => ({
+        const item = Array.from({ length: 5001 }, (_, index) => ({
             name: `Request ${index}`,
             request: { method: 'GET', url: `https://x.test/${index}` },
         }));
@@ -459,6 +466,21 @@ describe('POST /import-postman', () => {
         expect(res.body.error).toMatch(/too many requests/i);
         expect(collections).toHaveLength(collectionsBefore);
         expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('imports more than 500 requests (e.g. 650 requests) cleanly via batched writes', async () => {
+        const item = Array.from({ length: 650 }, (_, index) => ({
+            name: `Request ${index}`,
+            request: { method: 'GET', url: `https://x.test/${index}` },
+        }));
+
+        const res = await call(
+            ioController.importPostmanCollection,
+            staffReq('u-manager', { body: { projectId: PROJECT, collection: { info: { name: 'Large API' }, item } } }),
+        );
+
+        expect(res.statusCode).toBe(201);
+        expect(res.body.requests).toBe(650);
     });
 
     it('rejects invalid JSON with 400', async () => {
@@ -500,7 +522,7 @@ describe('POST /import-postman', () => {
         expect(allowed.statusCode).toBe(201);
     });
 
-    it('reads the collection from a multipart file and enforces the 5MB cap', async () => {
+    it('reads the collection from a multipart file and enforces the 25MB cap', async () => {
         const buffer = Buffer.from(JSON.stringify(postmanCollection), 'utf8');
         const res = await call(
             ioController.importPostmanCollection,
@@ -512,7 +534,7 @@ describe('POST /import-postman', () => {
         expect(res.statusCode).toBe(201);
         expect(res.body.requests).toBe(3);
 
-        const tooBig = Buffer.alloc(5 * 1024 * 1024 + 1, 32);
+        const tooBig = Buffer.alloc(25 * 1024 * 1024 + 1, 32);
         const rejected = await call(
             ioController.importPostmanCollection,
             staffReq('u-manager', {

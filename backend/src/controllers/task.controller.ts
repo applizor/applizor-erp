@@ -1491,7 +1491,7 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             // If visibility switched from client-visible back to internal, tell Client Portal
             // room alone to drop it without touching staff boards or leaking payload details.
             if (oldTask && isTaskVisibleToPortal(oldTask) && !isTaskVisibleToPortal(task)) {
-                NotificationService.emitPortalProjectUpdate(
+                NotificationService.emitPortalProjectUpdate?.(
                     task.projectId,
                     'TASK_DELETED',
                     { id: task.id, projectId: task.projectId }

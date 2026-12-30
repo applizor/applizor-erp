@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import {
     FileText,
@@ -57,6 +58,9 @@ const statusBadge = (status: string) => {
 };
 
 export default function PortalFiles({ projectId }: { projectId: string }) {
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
     const [documents, setDocuments] = useState<ProjectDocument[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
@@ -65,6 +69,8 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
     const [statusFilter, setStatusFilter] = useState('all');
     const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
     const [fileSource, setFileSource] = useState<'erp' | 'sharepoint'>(() => {
+        const paramSource = searchParams.get('source');
+        if (paramSource === 'sharepoint' || paramSource === 'erp') return paramSource;
         if (typeof window !== 'undefined') {
             const saved =
                 localStorage.getItem(`applizor_portal_files_source:${projectId}`) ||
@@ -99,12 +105,27 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
             .catch(() => setSharePointConfigured(false));
     }, [fetchDocuments, projectId]);
 
+    useEffect(() => {
+        const paramSource = searchParams.get('source');
+        if (paramSource === 'sharepoint' || paramSource === 'erp') {
+            setFileSource(paramSource);
+        }
+    }, [searchParams]);
+
     const handleSelectFileSource = (source: 'erp' | 'sharepoint') => {
         setFileSource(source);
         if (typeof window !== 'undefined') {
             localStorage.setItem(`applizor_portal_files_source:${projectId}`, source);
             localStorage.setItem('applizor_portal_files_source', source);
         }
+        const next = new URLSearchParams(searchParams.toString());
+        if (source === 'erp') {
+            next.delete('source');
+        } else {
+            next.set('source', source);
+        }
+        const qs = next.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     };
 
     useEffect(() => {

@@ -75,6 +75,9 @@ export async function buildTaskShareMetadata({
         if (cleanProjectId && UUID_REGEX.test(cleanProjectId)) {
             qs.set('projectId', cleanProjectId);
         }
+        if (portal) {
+            qs.set('portal', '1');
+        }
         const task = await fetchPublicJson<TaskPreviewPayload>(
             `/api/public/link-preview/task?${qs.toString()}`
         );
@@ -92,11 +95,11 @@ export async function buildTaskShareMetadata({
 
             const pageTitle = `${task.title} — ${task.projectName}`;
             return {
-                title: pageTitle,
+                title: portal ? { absolute: `${pageTitle} · Project Portal` } : pageTitle,
                 description: fullDesc,
                 openGraph: {
                     type: 'article',
-                    siteName: 'Applizor ERP',
+                    siteName: portal ? 'Project Portal' : 'Applizor ERP',
                     title: pageTitle,
                     description: fullDesc,
                     images: [{ url: '/og-image.png', width: 1200, height: 630, alt: task.title }],
@@ -116,16 +119,16 @@ export async function buildTaskShareMetadata({
             `/api/public/link-preview/project?projectId=${encodeURIComponent(cleanProjectId)}`
         );
         if (project?.name) {
-            const title = portal ? `${project.name} · Client Portal` : `${project.name} · Task Board`;
+            const title = portal ? `${project.name} · Project Portal` : `${project.name} · Task Board`;
             const description = project.excerpt
                 ? `${titleCase(project.status)} project — ${project.excerpt}`
-                : `${titleCase(project.status)} project deliverables and tasks on Applizor ERP.`;
+                : `${titleCase(project.status)} project deliverables and tasks.`;
             return {
-                title,
+                title: portal ? { absolute: title } : title,
                 description,
                 openGraph: {
                     type: 'website',
-                    siteName: 'Applizor ERP',
+                    siteName: portal ? 'Project Portal' : 'Applizor ERP',
                     title,
                     description,
                     images: [{ url: '/og-image.png', width: 1200, height: 630, alt: project.name }],
@@ -141,6 +144,6 @@ export async function buildTaskShareMetadata({
     }
 
     return {
-        title: portal ? 'Project Workspace · Client Portal' : 'Task Board',
+        title: portal ? { absolute: 'Project Workspace · Project Portal' } : 'Task Board',
     };
 }

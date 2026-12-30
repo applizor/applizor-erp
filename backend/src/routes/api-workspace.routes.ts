@@ -9,7 +9,7 @@ import prisma from '../prisma/client';
 import { authenticate, checkPermission, AuthRequest } from '../middleware/auth';
 import { authenticateClient, ClientAuthRequest } from '../middleware/client.auth';
 import { requireModule } from '../middleware/enforcePlanLimit';
-import { upload } from '../middleware/upload';
+import { postmanFileUpload } from '../middleware/upload';
 import { JWT_SECRET, TokenPayload } from '../utils/jwt';
 import * as apiWorkspaceController from '../controllers/api-workspace.controller';
 import * as apiCollectionIoController from '../controllers/api-collection-io.controller';
@@ -185,7 +185,7 @@ projectApiCollectionRouter.post(
     authenticateApiWorkspaceActor,
     requireModule('projects'),
     staffProjectReadOrApiAccess,
-    upload.single('file'),
+    postmanFileUpload('file'),
     apiCollectionIoController.importPostmanCollection,
 );
 
@@ -345,9 +345,9 @@ portalApiWorkspaceRouter.put('/docs/:docId/access', requireStaffApiAdmin);
 portalApiWorkspaceRouter.delete('/docs/:docId/access/:grantId', requireStaffApiAdmin);
 
 // Portal Postman IO
-portalApiWorkspaceRouter.post('/import-postman', upload.single('file'), apiCollectionIoController.importPostmanCollection);
+portalApiWorkspaceRouter.post('/import-postman', postmanFileUpload('file'), apiCollectionIoController.importPostmanCollection);
 portalApiWorkspaceRouter.get('/export-postman', apiCollectionIoController.exportPostmanCollection);
-portalApiWorkspaceRouter.post('/import-postman-environment', upload.single('file'), apiCollectionIoController.importPostmanEnvironment);
+portalApiWorkspaceRouter.post('/import-postman-environment', postmanFileUpload('file'), apiCollectionIoController.importPostmanEnvironment);
 portalApiWorkspaceRouter.get('/environments/:envId/export-postman', apiCollectionIoController.exportPostmanEnvironment);
 portalApiWorkspaceRouter.post('/collections/:collectionId/import-curl', apiCollectionIoController.importCurl);
 portalApiWorkspaceRouter.get('/requests/:requestId/curl', apiCollectionIoController.exportCurl);

@@ -315,7 +315,7 @@ export default function PortalDocumentsPage() {
             badgeTone="warning"
           />
           <MicroBentoCard
-            label="Client uploads"
+            label="Team uploads"
             value={documents.filter((d) => !d.uploadedById).length}
             sublabel="Uploaded from portal"
             badge="Your team"

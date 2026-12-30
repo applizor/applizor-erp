@@ -110,7 +110,7 @@ export default function PortalDashboard() {
         return (
             <div className={`animate-fade-in space-y-6${isGlass ? ' portal-page' : ''}`}>
                 <PageHeader
-                    title="Client Dashboard"
+                    title="Workspace Dashboard"
                     subtitle="Overview of your projects, tasks, and notifications."
                     icon={LayoutDashboard}
                 />
@@ -141,7 +141,7 @@ export default function PortalDashboard() {
     return (
         <div className={`animate-fade-in space-y-6${isGlass ? ' portal-page' : ''}`}>
             <PageHeader
-                title="Client Dashboard"
+                title="Workspace Dashboard"
                 subtitle="Overview of your projects, tasks, and recent updates."
                 icon={LayoutDashboard}
             />
