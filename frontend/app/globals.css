@@ -1044,7 +1044,6 @@
     radial-gradient(ellipse 58% 48% at 88% 8%, rgb(139 92 246 / 0.24), transparent 68%),
     radial-gradient(ellipse 50% 45% at 62% 92%, rgb(45 212 191 / 0.16), transparent 66%),
     linear-gradient(160deg, #eff6ff 0%, #e1edf9 52%, #e6ecfb 100%);
-  background-attachment: fixed;
   color: var(--glass-text);
 }
 
@@ -1054,7 +1053,6 @@
     radial-gradient(ellipse 70% 55% at 15% 0%, rgb(56 189 248 / 0.18), transparent 70%),
     radial-gradient(ellipse 55% 50% at 88% 6%, rgb(139 92 246 / 0.15), transparent 70%),
     linear-gradient(180deg, #0a1224 0%, #050910 100%);
-  background-attachment: fixed;
   color: var(--glass-text);
 }
 
@@ -1227,17 +1225,12 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(165%);
   }
 
-  [data-theme] :is(
-    .ent-card:not(.ent-card .ent-card),
-    .glass-card:not(.glass-card .glass-card):not(.kanban-card),
-    .ent-kpi-strip,
-    .ent-seg-tabs,
-    .kanban-column,
-    .ent-page-header-container
-  ) {
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%);
-    backdrop-filter: blur(var(--glass-blur)) saturate(155%);
-  }
+  /* Cards deliberately get NO backdrop-filter here (perf rule in ui-rules:
+     blur only on shell/overlays above). Blurring every ent-card/kanban-column
+     forced GPU re-raster of hundreds of surfaces on scroll/drag and made the
+     whole app lag in glass themes, while default ("Light Glass") stayed
+     smooth. Cards keep their translucent --glass-bg-strong fill, so the
+     frosted look stays — only the expensive per-frame blur sampling is gone. */
 }
 
 /* Never nest blur: menus rendered inside the blurred header stay flat */
@@ -1324,6 +1317,16 @@
   background: var(--glass-input-bg);
   border-color: var(--glass-accent);
   box-shadow: 0 0 0 3px var(--glass-accent-soft);
+}
+
+/* Without this, the base `.ent-input:hover { background: #ffffff }` wins on
+   specificity in glass themes: white bg + light glass text = unreadable
+   (e.g. API workspace URL input in liquid-glass-dark). */
+[data-theme] .ent-input:hover:not(:disabled),
+[data-theme] .ent-select:hover:not(:disabled),
+[data-theme] .ent-textarea:hover:not(:disabled) {
+  background: var(--glass-input-bg);
+  border-color: var(--glass-border);
 }
 
 [data-theme] .ent-button-secondary,
