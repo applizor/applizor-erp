@@ -12,6 +12,8 @@ import {
   Briefcase,
   Mail,
   Pencil,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
@@ -43,6 +45,7 @@ import {
   resendTeamInvite,
   updateProjectTeamRole,
   updateTeamMember,
+  ROLE_PRESET_FLAGS,
   type ClientTeamMember,
   type ClientTeamMemberStatus,
   type ProjectClientMember,
@@ -103,6 +106,10 @@ export default function PortalTeamPage() {
   // Invite form
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteMode, setInviteMode] = useState<'invite' | 'direct'>('invite');
+  const [invitePassword, setInvitePassword] = useState('');
+  const [inviteConfirmPassword, setInviteConfirmPassword] = useState('');
+  const [showInvitePassword, setShowInvitePassword] = useState(false);
   const [inviting, setInviting] = useState(false);
 
   // Edit member name modal
@@ -183,23 +190,48 @@ export default function PortalTeamPage() {
     setSelectedProjectId(projectId);
     setAssignMemberId('');
     setAssignRole('member');
-    setAssignFlags(DEFAULT_FLAGS);
+    setAssignFlags({ ...ROLE_PRESET_FLAGS.member });
     loadProjectRoles(projectId);
   };
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteName.trim() || !inviteEmail.trim()) return;
+    if (inviteMode === 'direct') {
+      if (
+        invitePassword.length < 8 ||
+        !/[a-zA-Z]/.test(invitePassword) ||
+        !/\d/.test(invitePassword)
+      ) {
+        toast.error('Password must be at least 8 characters with letters and numbers');
+        return;
+      }
+      if (invitePassword !== inviteConfirmPassword) {
+        toast.error('Passwords do not match');
+        return;
+      }
+    }
 
     try {
       setInviting(true);
-      await inviteTeamMember({ name: inviteName.trim(), email: inviteEmail.trim() });
-      toast.success('Invitation sent');
+      await inviteTeamMember({
+        name: inviteName.trim(),
+        email: inviteEmail.trim(),
+        mode: inviteMode,
+        ...(inviteMode === 'direct' ? { password: invitePassword } : {}),
+      });
+      toast.success(
+        inviteMode === 'direct'
+          ? 'Member profile created directly (active immediately)'
+          : 'Invitation sent',
+      );
       setInviteName('');
       setInviteEmail('');
+      setInvitePassword('');
+      setInviteConfirmPassword('');
       loadMembers();
     } catch (error: any) {
-      toast.error(error?.response?.data?.error || 'Failed to invite member');
+      toast.error(error?.response?.data?.error || 'Failed to add member');
     } finally {
       setInviting(false);
     }
@@ -507,12 +539,37 @@ export default function PortalTeamPage() {
             )}
           </div>
 
-          {/* Invite */}
+          {/* Add / Invite Member */}
           <div className="ent-card p-5 border-t-2 border-t-primary-600 h-fit min-w-0">
-            <h2 className="text-[13px] font-semibold text-slate-900 mb-4 flex items-center gap-2">
+            <h2 className="text-[13px] font-semibold text-slate-900 mb-3 flex items-center gap-2">
               <UserPlus size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
-              Invite Member
+              {inviteMode === 'direct' ? 'Create Team Member' : 'Invite Member'}
             </h2>
+
+            <div className="flex rounded-[10px] border border-slate-900/[0.08] p-1 bg-slate-100/80 gap-1 mb-4">
+              <button
+                type="button"
+                onClick={() => setInviteMode('invite')}
+                className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                  inviteMode === 'invite'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Invite Email
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteMode('direct')}
+                className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                  inviteMode === 'direct'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Direct Profile
+              </button>
+            </div>
 
             <form onSubmit={handleInvite} className="space-y-4">
               <div className="ent-form-group">
@@ -544,19 +601,75 @@ export default function PortalTeamPage() {
                   required
                 />
               </div>
+
+              {inviteMode === 'direct' && (
+                <>
+                  <div className="ent-form-group">
+                    <label className="ent-label" htmlFor="portal-team-direct-password">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="portal-team-direct-password"
+                        type={showInvitePassword ? 'text' : 'password'}
+                        className="ent-input pr-9"
+                        placeholder="Min 8 chars, letters + numbers"
+                        value={invitePassword}
+                        onChange={(e) => setInvitePassword(e.target.value)}
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowInvitePassword((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        aria-label={showInvitePassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showInvitePassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="ent-form-group">
+                    <label className="ent-label" htmlFor="portal-team-direct-confirm">
+                      Confirm password
+                    </label>
+                    <input
+                      id="portal-team-direct-confirm"
+                      type={showInvitePassword ? 'text' : 'password'}
+                      className="ent-input"
+                      placeholder="Re-enter password"
+                      value={inviteConfirmPassword}
+                      onChange={(e) => setInviteConfirmPassword(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              )}
+
               <Button
                 type="submit"
                 isLoading={inviting}
-                disabled={inviting || !inviteName.trim() || !inviteEmail.trim()}
+                disabled={
+                  inviting ||
+                  !inviteName.trim() ||
+                  !inviteEmail.trim() ||
+                  (inviteMode === 'direct' && (!invitePassword || !inviteConfirmPassword))
+                }
                 className="w-full"
               >
-                {inviting ? 'Sending...' : 'Send Invite'}
+                {inviting
+                  ? inviteMode === 'direct'
+                    ? 'Creating...'
+                    : 'Sending...'
+                  : inviteMode === 'direct'
+                    ? 'Create Active Member'
+                    : 'Send Invite'}
               </Button>
             </form>
 
             <p className="text-[12px] text-slate-500 leading-relaxed mt-4">
-              An invite email with a one-time set-password link will be sent. Once invited, members
-              can be pre-assigned to projects and will only see what you grant.
+              {inviteMode === 'direct'
+                ? 'Creates an active profile immediately so they can sign in with this password right away.'
+                : 'An invite email with a one-time set-password link will be sent. Once invited, members can be pre-assigned to projects and will only see what you grant.'}
             </p>
           </div>
         </div>
@@ -599,7 +712,11 @@ export default function PortalTeamPage() {
               <CustomSelect
                 options={ROLE_OPTIONS}
                 value={assignRole}
-                onChange={(value) => setAssignRole(value as ProjectClientMemberRole)}
+                onChange={(value) => {
+                  const nextRole = value as ProjectClientMemberRole;
+                  setAssignRole(nextRole);
+                  setAssignFlags({ ...ROLE_PRESET_FLAGS[nextRole] });
+                }}
                 placeholder="Role"
                 disabled={!selectedProjectId}
                 searchable={false}

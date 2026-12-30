@@ -26,6 +26,8 @@ import PortalNotificationCenter from '@/components/portal/PortalNotificationCent
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { RouteTransition } from '@/components/ui/RouteTransition';
 import { useTheme, type AppTheme } from '@/context/ThemeContext';
+import { useSocket } from '@/context/SocketContext';
+import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { PORTAL_SESSION_EVENT } from '@/lib/portal-access';
 
@@ -108,6 +110,8 @@ function getBreadcrumbs(pathname: string): { label: string; href?: string }[] {
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
+    const toast = useToast();
+    const { socket } = useSocket();
     const { theme, setTheme } = useTheme();
     const isGlass = theme !== 'default';
     const isDarkGlass = theme === 'liquid-glass-dark';
@@ -206,6 +210,54 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         window.addEventListener('storage', onStorage);
         return () => window.removeEventListener('storage', onStorage);
     }, [isPublicAuthPath, router]);
+
+    // Real-time permission sync & access revocation for logged-in client team members
+    useEffect(() => {
+        if (isPublicAuthPath || !socket) return;
+
+        const syncProfile = async () => {
+            const token = localStorage.getItem('token');
+            if (!token || localStorage.getItem('portalType') !== 'client') return;
+            try {
+                const res = await api.get('/portal/me');
+                const freshUser = res.data?.user;
+                if (freshUser && localStorage.getItem('token') === token && localStorage.getItem('portalType') === 'client') {
+                    localStorage.setItem('user', JSON.stringify(freshUser));
+                    setUser(freshUser);
+                    window.dispatchEvent(new Event(PORTAL_SESSION_EVENT));
+                }
+            } catch (err: any) {
+                const status = err?.response?.status;
+                if (status === 401 || status === 403) {
+                    syncedTokenRef.current = null;
+                    clearPortalSession();
+                    setUser(null);
+                    setAuthChecked(false);
+                    router.replace('/portal/login');
+                }
+            }
+        };
+
+        const onPermissionsUpdated = () => {
+            void syncProfile();
+        };
+
+        const onAccessRevoked = () => {
+            toast.error('Your portal access was disabled or removed.');
+            syncedTokenRef.current = null;
+            clearPortalSession();
+            setUser(null);
+            setAuthChecked(false);
+            router.replace('/portal/login');
+        };
+
+        socket.on('PORTAL_PERMISSIONS_UPDATED', onPermissionsUpdated);
+        socket.on('PORTAL_ACCESS_REVOKED', onAccessRevoked);
+        return () => {
+            socket.off('PORTAL_PERMISSIONS_UPDATED', onPermissionsUpdated);
+            socket.off('PORTAL_ACCESS_REVOKED', onAccessRevoked);
+        };
+    }, [isPublicAuthPath, socket, router, toast]);
 
     const mainClient = useMemo(() => checkIsMainClient(user), [user]);
     const breadcrumbs = useMemo(() => getBreadcrumbs(pathname), [pathname]);

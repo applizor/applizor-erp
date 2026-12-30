@@ -10,7 +10,7 @@ import { StorageService } from '../services/storage.service';
 import { TeamsService } from '../services/teams.service';
 import { recordProjectActivity } from '../services/project-activity.service';
 import { resolveDefaultProjectStatusKey } from '../utils/project-status';
-import { parseTaskVisibility } from '../utils/task-visibility';
+import { isTaskVisibleToPortal, parseTaskVisibility } from '../utils/task-visibility';
 import { escapeCsvFormula, hasNulByte, stripCsvBom, withCsvBom } from '../utils/csv';
 import {
     ValidatedCustomFieldValue,
@@ -305,6 +305,73 @@ async function notifyNewTaskAssignees(params: {
     }
 }
 
+/**
+ * Notify client portal users (main Client + assigned/eligible ClientTeamMembers)
+ * when a portal-visible task receives client assignees, enters a review status,
+ * or gets a public comment. Optional-chained against partial unit test mocks.
+ */
+async function notifyPortalUsersForTaskEvent(params: {
+    companyId: string;
+    projectId?: string | null;
+    task: {
+        id: string;
+        title: string;
+        visibility?: string | null;
+        createdClientId?: string | null;
+    };
+    kind: 'assigned' | 'review' | 'comment';
+    targetMemberIds?: string[];
+    includeMainClient?: boolean;
+    title: string;
+    message: string;
+    type?: 'info' | 'warning' | 'task_assigned' | 'task_update';
+}): Promise<void> {
+    const { companyId, projectId, task, targetMemberIds, includeMainClient, title, message, type } = params;
+    if (!projectId) return;
+    try {
+        const link = `/portal/projects/${projectId}?taskId=${task.id}`;
+        const notifiedMembers = new Set<string>();
+
+        if (Array.isArray(targetMemberIds) && targetMemberIds.length > 0) {
+            const members = (await prisma.clientTeamMember?.findMany?.({
+                where: { id: { in: targetMemberIds }, companyId, status: 'active' },
+                select: { id: true },
+            })) ?? [];
+            for (const m of members) {
+                if (!m?.id || notifiedMembers.has(m.id)) continue;
+                notifiedMembers.add(m.id);
+                await NotificationService.createNotification?.({
+                    companyId,
+                    clientTeamMemberId: m.id,
+                    title,
+                    message,
+                    type: type || 'task_update',
+                    link,
+                });
+            }
+        }
+
+        if (includeMainClient) {
+            const proj = await prisma.project?.findFirst?.({
+                where: { id: projectId, companyId },
+                select: { clientId: true },
+            });
+            if (proj?.clientId) {
+                await NotificationService.createNotification?.({
+                    companyId,
+                    clientId: proj.clientId,
+                    title,
+                    message,
+                    type: type || 'task_update',
+                    link,
+                });
+            }
+        }
+    } catch (err) {
+        console.error('Portal participant notification error:', err);
+    }
+}
+
 // Basic Teams Webhook Stub
 // In a real app, this would be a proper service capable of sending rich cards
 const notifyTeams = async (webhookUrl: string, message: string) => {
@@ -411,7 +478,7 @@ export const uploadTaskDocument = async (req: AuthRequest, res: Response) => {
                     { projectId: null, creator: { companyId: req.user!.companyId } }
                 ]
             },
-            select: { id: true, projectId: true }
+            select: { id: true, projectId: true, visibility: true, createdClientId: true }
         });
 
         if (!task) return res.status(404).json({ error: 'Task not found' });
@@ -476,7 +543,7 @@ export const replaceTaskDocument = async (req: AuthRequest, res: Response) => {
                     { projectId: null, creator: { companyId: req.user!.companyId } }
                 ]
             },
-            select: { id: true, projectId: true }
+            select: { id: true, projectId: true, visibility: true, createdClientId: true }
         });
         if (!task) return res.status(404).json({ error: 'Task not found' });
 
@@ -526,7 +593,12 @@ export const replaceTaskDocument = async (req: AuthRequest, res: Response) => {
         });
 
         if (task.projectId) {
-            NotificationService.emitProjectUpdate(task.projectId, 'TASK_UPDATED', { id: task.id, projectId: task.projectId }, req.user!.companyId);
+            NotificationService.emitProjectUpdate(
+                task.projectId,
+                'TASK_UPDATED',
+                { id: task.id, projectId: task.projectId, visibility: task.visibility, createdClientId: task.createdClientId },
+                req.user!.companyId
+            );
         }
 
         res.json(updated);
@@ -1135,6 +1207,19 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             assignees: assignedInfo,
         });
 
+        if (task.projectId && isTaskVisibleToPortal(task) && clientAssigneeList && clientAssigneeList.length > 0) {
+            await notifyPortalUsersForTaskEvent({
+                companyId: req.user!.companyId,
+                projectId: task.projectId,
+                task,
+                kind: 'assigned',
+                targetMemberIds: clientAssigneeList,
+                title: 'Task assigned',
+                message: `You were assigned to "${task.title}".`,
+                type: 'task_assigned',
+            });
+        }
+
         res.status(201).json(task);
     } catch (error) {
         console.error("Create Task Error", error);
@@ -1192,7 +1277,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                 createdById: true,
                 projectId: true,
                 assignee: { select: { email: true } },
-                assignees: { select: { userId: true } }
+                assignees: { select: { userId: true } },
+                clientAssignees: { select: { clientTeamMemberId: true } },
             }
         });
 
@@ -1399,6 +1485,61 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         if (task.projectId) {
             NotificationService.emitProjectUpdate(task.projectId, 'TASK_UPDATED', task, req.user!.companyId);
+
+            if (isTaskVisibleToPortal(task)) {
+                if (hasClientAssigneeIds && clientAssigneeList && oldTask) {
+                    const oldClientIds = new Set<string>(
+                        ((oldTask as any).clientAssignees || []).map((c: any) => c.clientTeamMemberId)
+                    );
+                    const newlyAddedClientIds = clientAssigneeList.filter((cid: string) => !oldClientIds.has(cid));
+                    if (newlyAddedClientIds.length > 0) {
+                        await notifyPortalUsersForTaskEvent({
+                            companyId: req.user!.companyId,
+                            projectId: task.projectId,
+                            task,
+                            kind: 'assigned',
+                            targetMemberIds: newlyAddedClientIds,
+                            title: 'Task assigned',
+                            message: `You were assigned to "${task.title}".`,
+                            type: 'task_assigned',
+                        });
+                    }
+                }
+
+                if (oldTask && oldTask.status !== task.status) {
+                    const statusRow = await prisma.projectStatus?.findFirst?.({
+                        where: { projectId: task.projectId, key: task.status },
+                        select: { category: true, portalVisible: true, name: true },
+                    });
+                    const enteredReview = statusRow
+                        ? statusRow.portalVisible && statusRow.category === 'review'
+                        : task.status === 'review';
+                    if (enteredReview) {
+                        const reviewMembers = (await prisma.projectClientMember?.findMany?.({
+                            where: { projectId: task.projectId, canManageTasks: true },
+                            select: { clientTeamMemberId: true },
+                        })) ?? [];
+                        const assignedClientIds = ((task as any).clientAssignees || [])
+                            .map((c: any) => c.clientTeamMemberId)
+                            .filter(Boolean);
+                        const memberIds = Array.from(new Set([
+                            ...reviewMembers.map((m: any) => m.clientTeamMemberId),
+                            ...assignedClientIds,
+                        ]));
+                        await notifyPortalUsersForTaskEvent({
+                            companyId: req.user!.companyId,
+                            projectId: task.projectId,
+                            task,
+                            kind: 'review',
+                            targetMemberIds: memberIds,
+                            includeMainClient: true,
+                            title: 'Ready for review',
+                            message: `"${task.title}" moved to ${statusRow?.name || 'Review'} and needs your feedback.`,
+                            type: 'task_update',
+                        });
+                    }
+                }
+            }
         }
 
         res.json(task);
@@ -1419,6 +1560,7 @@ export const deleteTask = async (req: AuthRequest, res: Response) => {
             where: { id },
             select: {
                 id: true, title: true, projectId: true, assignedToId: true, createdById: true,
+                visibility: true, createdClientId: true,
                 assignees: { select: { userId: true } }
             }
         });
@@ -1461,7 +1603,12 @@ export const deleteTask = async (req: AuthRequest, res: Response) => {
 
         // Real-time Update
         if (task.projectId) {
-            NotificationService.emitProjectUpdate(task.projectId, 'TASK_DELETED', { id, projectId: task.projectId }, req.user!.companyId);
+            NotificationService.emitProjectUpdate(
+                task.projectId,
+                'TASK_DELETED',
+                { id, projectId: task.projectId, visibility: task.visibility, createdClientId: task.createdClientId },
+                req.user!.companyId
+            );
         }
 
         res.json({ message: 'Task deleted' });
@@ -2207,6 +2354,7 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
             select: {
                 id: true, projectId: true, assignedToId: true, createdById: true,
                 status: true, title: true, priority: true, type: true, description: true,
+                visibility: true, createdClientId: true,
                 assignee: { select: { email: true, firstName: true, lastName: true } },
                 creator: { select: { firstName: true, lastName: true } },
                 assignees: { select: { userId: true } },
@@ -2293,7 +2441,12 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
                         type: t.type || undefined,
                     }).catch(err => console.error('Bulk status automation error:', err));
 
-                    NotificationService.emitProjectUpdate(projectId, 'TASK_UPDATED', { id: t.id, status, projectId }, req.user!.companyId);
+                    NotificationService.emitProjectUpdate(
+                        projectId,
+                        'TASK_UPDATED',
+                        { id: t.id, status, projectId, visibility: t.visibility, createdClientId: t.createdClientId },
+                        req.user!.companyId
+                    );
                 }
 
                 recordProjectActivity(projectId, {
@@ -2362,6 +2515,7 @@ export const addComment = async (req: AuthRequest, res: Response) => {
                 project: true,
                 assignee: { select: { id: true, email: true, firstName: true } },
                 assignees: { include: { user: { select: { id: true, email: true, firstName: true } } } },
+                clientAssignees: { select: { clientTeamMemberId: true } },
                 creator: { select: { firstName: true, lastName: true } },
                 watchers: { select: { userId: true } }
             }
@@ -2369,7 +2523,31 @@ export const addComment = async (req: AuthRequest, res: Response) => {
 
         if (task) {
             if (task.projectId) {
-                NotificationService.emitProjectUpdate(task.projectId, 'COMMENT_ADDED', { taskId: id, comment }, req.user!.companyId);
+                NotificationService.emitProjectUpdate(task.projectId, 'COMMENT_ADDED', { taskId: id, comment, task }, req.user!.companyId);
+
+                if (comment.isInternal === false && isTaskVisibleToPortal(task)) {
+                    const staffName = `${(req.user as any).firstName || ''} ${(req.user as any).lastName || ''}`.trim() || 'Delivery Team';
+                    const assignedClientIds = ((task as any).clientAssignees || [])
+                        .map((c: any) => c.clientTeamMemberId)
+                        .filter(Boolean);
+                    const targetMemberIds = assignedClientIds.length > 0
+                        ? assignedClientIds
+                        : ((await prisma.projectClientMember?.findMany?.({
+                            where: { projectId: task.projectId },
+                            select: { clientTeamMemberId: true },
+                        })) ?? []).map((m: any) => m.clientTeamMemberId).filter(Boolean);
+                    await notifyPortalUsersForTaskEvent({
+                        companyId: req.user!.companyId,
+                        projectId: task.projectId,
+                        task,
+                        kind: 'comment',
+                        targetMemberIds,
+                        includeMainClient: true,
+                        title: 'New comment on task',
+                        message: `${staffName} commented on "${task.title}"`,
+                        type: 'task_update',
+                    });
+                }
 
                 // Trigger COMMENT_ADDED automation rules
                 const { AutomationService } = await import('../services/automation.service');

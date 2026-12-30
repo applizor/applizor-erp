@@ -9,8 +9,8 @@ import Portal from '@/components/ui/Portal';
 import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
+import { usePortalPermission } from '@/lib/portal-access';
 import { getProjectTeamRoles, type ProjectClientMember } from '@/lib/api/portal-team';
-import { isMainClient } from '@/lib/portal-access';
 
 import dynamic from 'next/dynamic';
 
@@ -24,25 +24,58 @@ interface PortalCreateIssueModalProps {
     projectId: string;
     onClose: () => void;
     onSuccess: () => void;
+    projectClientMembers?: Array<{
+        id?: string;
+        clientTeamMemberId?: string;
+        clientTeamMember?: { id: string; name: string; email?: string };
+    }>;
 }
 
-export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }: PortalCreateIssueModalProps) {
+export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, projectClientMembers }: PortalCreateIssueModalProps) {
     const [files, setFiles] = useState<File[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [clientMembers, setClientMembers] = useState<ProjectClientMember[]>([]);
     const [clientAssigneeIds, setClientAssigneeIds] = useState<string[]>([]);
+    const canUploadDocuments = usePortalPermission('uploadDocuments', projectId);
     const toast = useToast();
     const { register, control, handleSubmit, formState: { errors } } = useForm();
 
-    // Client assignee options: project team endpoint sirf main client ke liye khula hai,
-    // isliye member session me field chup rehti hai (backend create member ke liye
-    // clientAssigneeIds tabhi accept karta hai jab manage-tasks flag ho).
+    // Use preloaded project clientMembers when available (works for both main client and
+    // client_member with canManageTasks), falling back to /portal/team/projects/:id/members.
     useEffect(() => {
-        if (!isMainClient()) return;
+        if (Array.isArray(projectClientMembers) && projectClientMembers.length > 0) {
+            setClientMembers(
+                projectClientMembers
+                    .filter((cm) => cm.clientTeamMember?.id || cm.clientTeamMemberId)
+                    .map((cm) => ({
+                        id: cm.id || cm.clientTeamMemberId || cm.clientTeamMember!.id,
+                        projectId,
+                        clientTeamMemberId: cm.clientTeamMemberId || cm.clientTeamMember!.id,
+                        role: 'member',
+                        joinedAt: '',
+                        flags: {
+                            canManageTasks: true,
+                            canReviewMilestones: false,
+                            canUploadDocuments: false,
+                            canComment: true,
+                            canViewBudget: false,
+                        },
+                        clientTeamMember: cm.clientTeamMember
+                            ? {
+                                id: cm.clientTeamMember.id,
+                                name: cm.clientTeamMember.name,
+                                email: cm.clientTeamMember.email || '',
+                                status: 'active',
+                            }
+                            : undefined,
+                    }))
+            );
+            return;
+        }
         getProjectTeamRoles(projectId)
             .then(setClientMembers)
             .catch(() => setClientMembers([]));
-    }, [projectId]);
+    }, [projectId, projectClientMembers]);
 
     const onSubmit = async (data: any) => {
         setIsLoading(true);
@@ -208,37 +241,39 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                             </div>
 
                             {/* Attachments */}
-                            <div className="ent-form-group">
-                                <label className="ent-label">Attachments</label>
-                                <div className="border-2 border-dashed border-slate-900/[0.14] rounded-xl p-6 text-center bg-white/55 hover:bg-white hover:border-slate-900/25 transition-all cursor-pointer group relative">
-                                    <input
-                                        type="file"
-                                        multiple
-                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                                        onChange={handleFileChange}
-                                    />
-                                    <div className="flex flex-col items-center gap-3 pointer-events-none">
-                                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center transition-all text-slate-500 group-hover:text-slate-900">
-                                            <Paperclip size={18} />
-                                        </div>
-                                        <div>
-                                            <p className="text-xs font-bold text-slate-600 group-hover:text-slate-900">
-                                                {files.length > 0 ? `${files.length} files selected` : 'Drop details or screenshots here'}
-                                            </p>
-                                            <p className="text-[10px] text-slate-400 mt-1">Supports PNG, JPG, PDF, DOCX (Max 10MB)</p>
+                            {canUploadDocuments && (
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Attachments</label>
+                                    <div className="border-2 border-dashed border-slate-900/[0.14] rounded-xl p-6 text-center bg-white/55 hover:bg-white hover:border-slate-900/25 transition-all cursor-pointer group relative">
+                                        <input
+                                            type="file"
+                                            multiple
+                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                            onChange={handleFileChange}
+                                        />
+                                        <div className="flex flex-col items-center gap-3 pointer-events-none">
+                                            <div className="w-10 h-10 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center transition-all text-slate-500 group-hover:text-slate-900">
+                                                <Paperclip size={18} />
+                                            </div>
+                                            <div>
+                                                <p className="text-xs font-bold text-slate-600 group-hover:text-slate-900">
+                                                    {files.length > 0 ? `${files.length} files selected` : 'Drop details or screenshots here'}
+                                                </p>
+                                                <p className="text-[10px] text-slate-400 mt-1">Supports PNG, JPG, PDF, DOCX (Max 10MB)</p>
+                                            </div>
                                         </div>
                                     </div>
+                                    {files.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 mt-2">
+                                            {files.map((f, i) => (
+                                                <span key={i} className="inline-flex items-center px-2 py-1 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600">
+                                                    {f.name}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                                {files.length > 0 && (
-                                    <div className="flex flex-wrap gap-2 mt-2">
-                                        {files.map((f, i) => (
-                                            <span key={i} className="inline-flex items-center px-2 py-1 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600">
-                                                {f.name}
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                            )}
 
                         </form>
                     </div>

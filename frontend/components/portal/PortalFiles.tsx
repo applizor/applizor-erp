@@ -1,17 +1,39 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '@/lib/api';
 import {
-    FileText, Download, Upload,
-    File, FileCode, ImageIcon, Search
+    FileText,
+    Download,
+    Upload,
+    File,
+    FileCode,
+    ImageIcon,
+    Search,
+    Eye,
+    LayoutGrid,
+    List,
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import {
+    MobileCard,
+    MobileCardActions,
+    MobileCardField,
+    MobileCardFields,
+    MobileCardHeader,
+    MobileCardList,
+} from '@/components/ui/MobileCardList';
 import { usePortalPermission } from '@/lib/portal-access';
+import { useSocket } from '@/context/SocketContext';
 import { formatDate } from '@/lib/format';
+import {
+    PortalDocumentPreviewDialog,
+    type PortalPreviewDocument,
+} from '@/components/portal/PortalDocumentPreviewDialog';
 
 interface ProjectDocument {
     id: string;
@@ -37,24 +59,43 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
     const [loadError, setLoadError] = useState('');
     const [uploading, setUploading] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+    const [previewDoc, setPreviewDoc] = useState<PortalPreviewDocument | null>(null);
     const toast = useToast();
+    const { socket } = useSocket();
     const canUpload = usePortalPermission('uploadDocuments', projectId);
 
-    const fetchDocuments = useCallback(async () => {
-        setLoadError('');
+    const fetchDocuments = useCallback(async (silent = false) => {
+        if (!silent) setLoadError('');
         try {
             const res = await api.get(`/portal/projects/${projectId}/documents`);
             setDocuments(Array.isArray(res.data) ? res.data : []);
         } catch (error: any) {
-            setLoadError(error?.response?.data?.error || 'Failed to load project files');
+            if (!silent) setLoadError(error?.response?.data?.error || 'Failed to load project files');
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     }, [projectId]);
 
     useEffect(() => {
-        fetchDocuments();
+        void fetchDocuments(false);
     }, [fetchDocuments]);
+
+    useEffect(() => {
+        if (!socket || !projectId) return;
+        const onDocChanged = (data: any) => {
+            if (!data?.projectId || data.projectId === projectId) {
+                void fetchDocuments(true);
+            }
+        };
+        socket.on('PORTAL_DOCUMENT_UPDATED', onDocChanged);
+        socket.on('TASK_UPDATED', onDocChanged);
+        return () => {
+            socket.off('PORTAL_DOCUMENT_UPDATED', onDocChanged);
+            socket.off('TASK_UPDATED', onDocChanged);
+        };
+    }, [socket, projectId, fetchDocuments]);
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -73,11 +114,32 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             toast.success('File uploaded successfully');
-            fetchDocuments();
+            void fetchDocuments(true);
         } catch (error: any) {
             toast.error(error?.response?.data?.error || 'Failed to upload file');
         } finally {
             setUploading(false);
+        }
+    };
+
+    const handleDownload = async (doc: ProjectDocument) => {
+        try {
+            const res = await api.get(`/portal/documents/${doc.id}/download`, {
+                responseType: 'blob'
+            });
+            const contentType = res.headers?.['content-type'];
+            const url = window.URL.createObjectURL(
+                new Blob([res.data], { type: typeof contentType === 'string' ? contentType : doc.mimeType || 'application/octet-stream' })
+            );
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', doc.name);
+            document.body.appendChild(link);
+            link.click();
+            link.parentNode?.removeChild(link);
+            setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+        } catch {
+            toast.error('Failed to download file');
         }
     };
 
@@ -97,62 +159,122 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
         return <File size={18} className="text-slate-400" />;
     };
 
-    const filteredDocs = documents.filter(doc =>
-        (doc.name || '').toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredDocs = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return documents.filter((doc) => {
+            if (q && !(doc.name || '').toLowerCase().includes(q) && !(doc.type || '').toLowerCase().includes(q)) {
+                return false;
+            }
+            if (statusFilter !== 'all' && (doc.status || 'pending').toLowerCase() !== statusFilter) {
+                return false;
+            }
+            return true;
+        });
+    }, [documents, searchQuery, statusFilter]);
 
     if (loading) return <div className="p-12 flex justify-center"><LoadingSpinner /></div>;
-    if (loadError) return <ErrorState message={loadError} onRetry={fetchDocuments} />;
+    if (loadError) return <ErrorState message={loadError} onRetry={() => void fetchDocuments(false)} />;
 
     return (
-        <div className="space-y-5 animate-fade-in">
-            <div className="ent-card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-                <div className="relative flex-1 max-w-md">
-                    <label htmlFor="portal-files-search" className="sr-only">Search project files</label>
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                    <input
-                        id="portal-files-search"
-                        type="text"
-                        placeholder="Search project files..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="ent-input pl-9 w-full"
-                    />
+        <div className="space-y-4 animate-fade-in">
+            <div className="ent-card p-3 sm:p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+                <div className="flex flex-col sm:flex-row gap-2.5 flex-1 min-w-0">
+                    <div className="relative flex-1 min-w-0 max-w-md">
+                        <label htmlFor="portal-files-search" className="sr-only">Search project files</label>
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                        <input
+                            id="portal-files-search"
+                            type="text"
+                            placeholder="Search project files..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="ent-input pl-9 w-full"
+                        />
+                    </div>
+                    <div className="w-full sm:w-44 shrink-0">
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter files by status"
+                            value={statusFilter}
+                            onChange={setStatusFilter}
+                            options={[
+                                { label: 'All statuses', value: 'all' },
+                                { label: 'Approved / Final', value: 'approved' },
+                                { label: 'Submitted', value: 'submitted' },
+                                { label: 'Pending', value: 'pending' },
+                            ]}
+                        />
+                    </div>
                 </div>
 
-                {canUpload && (
-                    <label className="w-full sm:w-auto">
-                        <input
-                            type="file"
-                            className="sr-only"
-                            onChange={handleFileUpload}
-                            disabled={uploading}
-                            aria-label="Upload project file"
-                        />
-                        <span className={`btn-primary w-full sm:w-auto px-4 py-2 text-xs flex items-center justify-center gap-2 cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
-                            {uploading ? <LoadingSpinner size="sm" /> : <Upload size={14} />}
-                            {uploading ? 'Uploading...' : 'Upload File'}
-                        </span>
-                    </label>
-                )}
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
+                    <div className="ent-seg-tabs" role="group" aria-label="File view mode">
+                        <button
+                            type="button"
+                            data-active={viewMode === 'grid'}
+                            onClick={() => setViewMode('grid')}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
+                            aria-label="Grid view"
+                        >
+                            <LayoutGrid size={13} /> Grid
+                        </button>
+                        <button
+                            type="button"
+                            data-active={viewMode === 'table'}
+                            onClick={() => setViewMode('table')}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
+                            aria-label="Table view"
+                        >
+                            <List size={13} /> Table
+                        </button>
+                    </div>
+
+                    {canUpload && (
+                        <label className="w-full sm:w-auto">
+                            <input
+                                type="file"
+                                className="sr-only"
+                                onChange={handleFileUpload}
+                                disabled={uploading}
+                                aria-label="Upload project file"
+                            />
+                            <span className={`btn-primary w-full sm:w-auto px-4 py-2 text-xs flex items-center justify-center gap-2 cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                                {uploading ? <LoadingSpinner size="sm" /> : <Upload size={14} />}
+                                {uploading ? 'Uploading...' : 'Upload File'}
+                            </span>
+                        </label>
+                    )}
+                </div>
             </div>
 
             {filteredDocs.length === 0 ? (
                 <EmptyState
                     icon={File}
-                    title={searchQuery ? 'No matching files' : 'No project files yet'}
-                    description={searchQuery ? 'Try adjusting your search query.' : 'Shared deliverables and uploads will appear here.'}
+                    title={searchQuery || statusFilter !== 'all' ? 'No matching files' : 'No project files yet'}
+                    description={searchQuery || statusFilter !== 'all' ? 'Try adjusting your search or filter.' : 'Shared deliverables and uploads will appear here.'}
                 />
-            ) : (
+            ) : viewMode === 'grid' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredDocs.map(doc => (
-                        <div key={doc.id} className="ent-card p-4 hover:border-slate-900/20 transition-all group">
+                        <div
+                            key={doc.id}
+                            onClick={() => setPreviewDoc(doc)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setPreviewDoc(doc);
+                                }
+                            }}
+                            className="ent-card ent-card-interactive p-4 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
+                        >
                             <div className="flex items-start gap-3">
                                 <div className="p-2.5 bg-white border border-slate-900/[0.08] rounded-lg shrink-0">
                                     {getFileIcon(doc.mimeType)}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                    <h4 className="text-[13px] font-semibold text-slate-900 truncate" title={doc.name}>
+                                    <h4 className="text-[13px] font-semibold text-slate-900 truncate group-hover:text-primary-700" title={doc.name}>
                                         {doc.name}
                                     </h4>
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-slate-500">
@@ -165,38 +287,139 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
                                             {doc.status || 'pending'}
                                         </span>
 
-                                        <button
-                                            type="button"
-                                            onClick={async () => {
-                                                try {
-                                                    const res = await api.get(`/portal/documents/${doc.id}/download`, {
-                                                        responseType: 'blob'
-                                                    });
-                                                    const url = window.URL.createObjectURL(new Blob([res.data]));
-                                                    const link = document.createElement('a');
-                                                    link.href = url;
-                                                    link.setAttribute('download', doc.name);
-                                                    document.body.appendChild(link);
-                                                    link.click();
-                                                    link.parentNode?.removeChild(link);
-                                                    window.URL.revokeObjectURL(url);
-                                                } catch {
-                                                    toast.error('Failed to download file');
-                                                }
-                                            }}
-                                            className="p-1.5 text-slate-500 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
-                                            aria-label={`Download ${doc.name}`}
-                                            title="Download"
-                                        >
-                                            <Download size={15} />
-                                        </button>
+                                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPreviewDoc(doc)}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                                                aria-label={`Open ${doc.name}`}
+                                                title="Open preview"
+                                            >
+                                                <Eye size={14} /> Open
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDownload(doc)}
+                                                className="p-1.5 text-slate-500 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
+                                                aria-label={`Download ${doc.name}`}
+                                                title="Download"
+                                            >
+                                                <Download size={15} />
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     ))}
                 </div>
+            ) : (
+                <div className="ent-card overflow-hidden">
+                    <div className="ent-table-container hidden md:block">
+                        <table className="ent-table w-full">
+                            <caption className="sr-only">Project files</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" className="text-left">File Name</th>
+                                    <th scope="col" className="text-left">Category</th>
+                                    <th scope="col" className="text-left">Size</th>
+                                    <th scope="col" className="text-left">Date</th>
+                                    <th scope="col" className="text-left">Status</th>
+                                    <th scope="col" className="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredDocs.map((doc) => (
+                                    <tr key={doc.id} className="cursor-pointer" onClick={() => setPreviewDoc(doc)}>
+                                        <td>
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <span className="p-1.5 bg-white border border-slate-900/[0.08] rounded-lg shrink-0">
+                                                    {getFileIcon(doc.mimeType)}
+                                                </span>
+                                                <span className="font-semibold text-slate-900 truncate max-w-[320px]" title={doc.name}>
+                                                    {doc.name}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="text-xs text-slate-600">{doc.type || 'Project Shared'}</td>
+                                        <td className="text-xs text-slate-600 tabular-nums">{formatFileSize(doc.fileSize)}</td>
+                                        <td className="text-xs text-slate-600 whitespace-nowrap">{formatDate(doc.createdAt)}</td>
+                                        <td>
+                                            <span className={`text-[11px] font-medium capitalize px-2 py-0.5 rounded-[6px] border ${statusBadge(doc.status)}`}>
+                                                {doc.status || 'pending'}
+                                            </span>
+                                        </td>
+                                        <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                            <div className="inline-flex items-center justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPreviewDoc(doc)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                                                    aria-label={`Open ${doc.name}`}
+                                                >
+                                                    <Eye size={14} /> Open
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDownload(doc)}
+                                                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-primary-700 hover:bg-slate-100 transition-colors"
+                                                    aria-label={`Download ${doc.name}`}
+                                                    title="Download"
+                                                >
+                                                    <Download size={15} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <MobileCardList label="Project files">
+                        {filteredDocs.map((doc) => (
+                            <MobileCard key={doc.id} onClick={() => setPreviewDoc(doc)} className="cursor-pointer">
+                                <MobileCardHeader
+                                    primary={doc.name}
+                                    secondary={`${formatFileSize(doc.fileSize)} · ${formatDate(doc.createdAt)}`}
+                                    right={
+                                        <span className={`text-[11px] font-medium capitalize px-2 py-0.5 rounded-[6px] border ${statusBadge(doc.status)}`}>
+                                            {doc.status || 'pending'}
+                                        </span>
+                                    }
+                                />
+                                <MobileCardFields>
+                                    <MobileCardField label="Category" value={doc.type || 'Project Shared'} />
+                                </MobileCardFields>
+                                <MobileCardActions onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPreviewDoc(doc)}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+                                        aria-label={`Open ${doc.name}`}
+                                    >
+                                        <Eye size={13} /> Open
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDownload(doc)}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+                                        aria-label={`Download ${doc.name}`}
+                                    >
+                                        <Download size={13} /> Download
+                                    </button>
+                                </MobileCardActions>
+                            </MobileCard>
+                        ))}
+                    </MobileCardList>
+                </div>
             )}
+
+            <PortalDocumentPreviewDialog
+                doc={previewDoc}
+                isOpen={Boolean(previewDoc)}
+                onClose={() => setPreviewDoc(null)}
+            />
         </div>
     );
 }

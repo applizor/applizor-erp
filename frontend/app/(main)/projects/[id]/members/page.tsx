@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { Search, UserPlus, Trash2, Shield, User, Users as UsersIcon, Building2 } from 'lucide-react';
+import { Search, UserPlus, Trash2, Shield, User, Users as UsersIcon, Building2, Eye, EyeOff } from 'lucide-react';
 import { employeesApi } from '@/lib/api/employees';
 import { teamsApi } from '@/lib/api/teams';
 import api from '@/lib/api';
@@ -18,6 +18,7 @@ import {
     addProjectClientMember,
     updateProjectClientMember,
     removeProjectClientMember,
+    ROLE_PRESET_FLAGS,
     type ClientTeamMember,
     type ProjectClientMember,
     type ProjectClientMemberFlags,
@@ -39,13 +40,7 @@ const CLIENT_FLAG_FIELDS: { key: keyof ProjectClientMemberFlags; label: string }
     { key: 'canViewBudget', label: 'View budget' },
 ];
 
-const CLIENT_DEFAULT_FLAGS: ProjectClientMemberFlags = {
-    canManageTasks: false,
-    canReviewMilestones: false,
-    canUploadDocuments: false,
-    canComment: true,
-    canViewBudget: false,
-};
+const CLIENT_DEFAULT_FLAGS: ProjectClientMemberFlags = ROLE_PRESET_FLAGS.member;
 
 export default function ProjectMembersPage({ params }: { params: { id: string } }) {
     const toast = useToast();
@@ -78,8 +73,12 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     const [addingClientMember, setAddingClientMember] = useState(false);
     const [busyClientMemberId, setBusyClientMemberId] = useState<string | null>(null);
     const [inviteClientOpen, setInviteClientOpen] = useState(false);
+    const [inviteClientMode, setInviteClientMode] = useState<'invite' | 'direct'>('invite');
     const [inviteClientName, setInviteClientName] = useState('');
     const [inviteClientEmail, setInviteClientEmail] = useState('');
+    const [inviteClientPassword, setInviteClientPassword] = useState('');
+    const [inviteClientConfirmPassword, setInviteClientConfirmPassword] = useState('');
+    const [showInviteClientPassword, setShowInviteClientPassword] = useState(false);
     const [invitingClient, setInvitingClient] = useState(false);
 
     useEffect(() => {
@@ -227,11 +226,27 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     const handleInviteAndAddClientMember = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!project?.clientId || !inviteClientName.trim() || !inviteClientEmail.trim()) return;
+        if (inviteClientMode === 'direct') {
+            if (
+                inviteClientPassword.length < 8 ||
+                !/[a-zA-Z]/.test(inviteClientPassword) ||
+                !/\d/.test(inviteClientPassword)
+            ) {
+                toast.error('Password must be at least 8 characters with letters and numbers');
+                return;
+            }
+            if (inviteClientPassword !== inviteClientConfirmPassword) {
+                toast.error('Passwords do not match');
+                return;
+            }
+        }
         setInvitingClient(true);
         try {
             const res = await inviteClientTeamMember(project.clientId, {
                 name: inviteClientName.trim(),
                 email: inviteClientEmail.trim(),
+                mode: inviteClientMode,
+                ...(inviteClientMode === 'direct' ? { password: inviteClientPassword } : {}),
             });
             if (res.member?.id) {
                 await addProjectClientMember(params.id, {
@@ -240,13 +255,19 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                     ...clientFlagsToAssign,
                 });
             }
-            toast.success('Client member invited and added to project');
+            toast.success(
+                inviteClientMode === 'direct'
+                    ? 'Client member profile created and added to project'
+                    : 'Client member invited and added to project',
+            );
             setInviteClientOpen(false);
             setInviteClientName('');
             setInviteClientEmail('');
+            setInviteClientPassword('');
+            setInviteClientConfirmPassword('');
             fetchClientTeam(project.clientId);
         } catch (error: any) {
-            toast.error(error?.response?.data?.error || 'Failed to invite client team member');
+            toast.error(error?.response?.data?.error || 'Failed to add client team member');
         } finally {
             setInvitingClient(false);
         }
@@ -618,7 +639,11 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                         <CustomSelect
                                             options={CLIENT_ROLE_OPTIONS}
                                             value={clientRoleToAssign}
-                                            onChange={(value) => setClientRoleToAssign(value as ProjectClientMemberRole)}
+                                            onChange={(value) => {
+                                                const nextRole = value as ProjectClientMemberRole;
+                                                setClientRoleToAssign(nextRole);
+                                                setClientFlagsToAssign({ ...ROLE_PRESET_FLAGS[nextRole] });
+                                            }}
                                             searchable={false}
                                         />
                                     </div>
@@ -753,14 +778,34 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                 type="danger"
             />
 
-            {/* Invite New Client Member Modal */}
+            {/* Add / Invite New Client Member Modal */}
             <Dialog
                 isOpen={inviteClientOpen}
                 onClose={() => setInviteClientOpen(false)}
-                title="Invite client member"
+                title="Add new client member"
                 maxWidth="md"
             >
                 <form onSubmit={handleInviteAndAddClientMember} className="space-y-4">
+                    <div className="flex rounded-[10px] border border-slate-900/[0.08] p-1 bg-slate-100/80 gap-1">
+                        <button
+                            type="button"
+                            onClick={() => setInviteClientMode('invite')}
+                            className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                                inviteClientMode === 'invite' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                            }`}
+                        >
+                            Invite via Email
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setInviteClientMode('direct')}
+                            className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                                inviteClientMode === 'direct' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                            }`}
+                        >
+                            Create Direct (Password)
+                        </button>
+                    </div>
                     <div className="ent-form-group">
                         <label htmlFor="staff-invite-client-name" className="ent-label">Full name</label>
                         <input
@@ -784,16 +829,65 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                             className="ent-input w-full"
                             placeholder="name@clientcompany.com"
                         />
-                        <p className="text-xs text-slate-500 mt-1">
-                            They will receive a one-time set-password link and immediately be attached to this project using the role &amp; permissions selected above.
-                        </p>
+                        {inviteClientMode === 'invite' && (
+                            <p className="text-xs text-slate-500 mt-1">
+                                They will receive a one-time set-password link and immediately be attached to this project using the role &amp; permissions selected above.
+                            </p>
+                        )}
                     </div>
+                    {inviteClientMode === 'direct' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="ent-form-group">
+                                <label htmlFor="staff-direct-client-password" className="ent-label">Password</label>
+                                <div className="relative">
+                                    <input
+                                        id="staff-direct-client-password"
+                                        type={showInviteClientPassword ? 'text' : 'password'}
+                                        required
+                                        value={inviteClientPassword}
+                                        onChange={(e) => setInviteClientPassword(e.target.value)}
+                                        className="ent-input w-full pr-9"
+                                        placeholder="Min 8 chars, letters + numbers"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowInviteClientPassword((v) => !v)}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                        aria-label={showInviteClientPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                        {showInviteClientPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="ent-form-group">
+                                <label htmlFor="staff-direct-client-confirm" className="ent-label">Confirm password</label>
+                                <input
+                                    id="staff-direct-client-confirm"
+                                    type={showInviteClientPassword ? 'text' : 'password'}
+                                    required
+                                    value={inviteClientConfirmPassword}
+                                    onChange={(e) => setInviteClientConfirmPassword(e.target.value)}
+                                    className="ent-input w-full"
+                                    placeholder="Re-enter password"
+                                />
+                            </div>
+                            <p className="sm:col-span-2 text-xs text-slate-500">
+                                Creates an active portal account immediately using the role &amp; permissions selected above.
+                            </p>
+                        </div>
+                    )}
                     <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
                         <button type="button" onClick={() => setInviteClientOpen(false)} className="btn-secondary">
                             Cancel
                         </button>
                         <button type="submit" disabled={invitingClient} className="btn-primary whitespace-nowrap">
-                            {invitingClient ? 'Inviting...' : 'Invite & add to project'}
+                            {invitingClient
+                                ? inviteClientMode === 'direct'
+                                    ? 'Creating...'
+                                    : 'Inviting...'
+                                : inviteClientMode === 'direct'
+                                    ? 'Create & add to project'
+                                    : 'Invite & add to project'}
                         </button>
                     </div>
                 </form>

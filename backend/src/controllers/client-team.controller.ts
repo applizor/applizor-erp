@@ -4,6 +4,9 @@ import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { sendPortalTeamInvite } from '../services/email.service';
 import { issuePortalToken } from '../services/portal-auth-token.service';
+import { hashPassword } from '../utils/password';
+import { validatePasswordPolicy } from '../utils/password-policy';
+import { getIO } from '../socket';
 
 /**
  * Client Portal Team (P5): staff-side management of a client's portal team.
@@ -73,7 +76,7 @@ export const inviteClientTeamMember = async (req: AuthRequest, res: Response) =>
         }
 
         const { id } = req.params;
-        const { name: rawName, email: rawEmail } = req.body || {};
+        const { name: rawName, email: rawEmail, mode: rawMode, password: rawPassword } = req.body || {};
 
         const name = parseName(rawName);
         if (!name) return res.status(400).json({ error: 'Name is required (max 200 characters)' });
@@ -81,6 +84,15 @@ export const inviteClientTeamMember = async (req: AuthRequest, res: Response) =>
         const email = normalizeEmail(rawEmail);
         if (!EMAIL_RE.test(email) || email.length > 254) {
             return res.status(400).json({ error: 'A valid email is required' });
+        }
+
+        const isDirectCreate = rawMode === 'direct' || (typeof rawPassword === 'string' && rawPassword.length > 0);
+        let passwordHash: string | null = null;
+        if (isDirectCreate) {
+            const policyErr = validatePasswordPolicy(rawPassword);
+            if (policyErr) return res.status(400).json({ error: policyErr });
+            passwordHash = await hashPassword(rawPassword);
+            if (!passwordHash) return res.status(500).json({ error: 'Failed to hash password' });
         }
 
         const companyId = req.user!.companyId;
@@ -103,32 +115,37 @@ export const inviteClientTeamMember = async (req: AuthRequest, res: Response) =>
                 clientId: id,
                 name,
                 email,
-                status: 'invited',
+                ...(isDirectCreate && passwordHash ? { password: passwordHash, status: 'active' } : { status: 'invited' }),
             },
             select: MEMBER_PUBLIC_SELECT,
         });
 
-        // C1: koi plaintext/temp password nahi - one-time set-password link.
-        try {
-            const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
-            const issued = await issuePortalToken({
-                clientTeamMemberId: member.id,
-                purpose: 'invite',
-                createdById: req.userId,
-            });
-            await sendPortalTeamInvite({
-                to: email,
-                name,
-                clientName: client.name,
-                setPasswordUrl: `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`,
-                companyId: companyId!,
-                portalUrl: `${frontendUrl}/portal/login`,
-            });
-        } catch (emailErr) {
-            console.error('Portal team invite email failed:', emailErr);
+        if (!isDirectCreate) {
+            // C1: koi plaintext/temp password nahi - one-time set-password link.
+            try {
+                const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+                const issued = await issuePortalToken({
+                    clientTeamMemberId: member.id,
+                    purpose: 'invite',
+                    createdById: req.userId,
+                });
+                await sendPortalTeamInvite({
+                    to: email,
+                    name,
+                    clientName: client.name,
+                    setPasswordUrl: `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`,
+                    companyId: companyId!,
+                    portalUrl: `${frontendUrl}/portal/login`,
+                });
+            } catch (emailErr) {
+                console.error('Portal team invite email failed:', emailErr);
+            }
         }
 
-        res.status(201).json({ message: 'Team member invited', member });
+        res.status(201).json({
+            message: isDirectCreate ? 'Team member profile created' : 'Team member invited',
+            member,
+        });
     } catch (error: any) {
         if (error?.code === 'P2002') {
             return res.status(409).json({ error: 'A portal user with this email already exists' });
@@ -165,6 +182,14 @@ export const updateClientTeamMember = async (req: AuthRequest, res: Response) =>
             select: MEMBER_PUBLIC_SELECT,
         });
 
+        try {
+            const io = getIO();
+            if (status === 'disabled') io.to(`client_member:${memberId}`).emit('PORTAL_ACCESS_REVOKED', { reason: 'disabled' });
+            else io.to(`client_member:${memberId}`).emit('PORTAL_PERMISSIONS_UPDATED', { memberId });
+        } catch {
+            // ignore in unit tests
+        }
+
         res.json(updated);
     } catch (error: any) {
         console.error('Update client team member error:', error);
@@ -189,6 +214,12 @@ export const removeClientTeamMember = async (req: AuthRequest, res: Response) =>
         if (!member) return res.status(404).json({ error: 'Team member not found' });
 
         await prisma.clientTeamMember.delete({ where: { id: memberId } });
+
+        try {
+            getIO().to(`client_member:${memberId}`).emit('PORTAL_ACCESS_REVOKED', { reason: 'removed' });
+        } catch {
+            // ignore in unit tests
+        }
 
         res.json({ message: 'Team member removed' });
     } catch (error: any) {

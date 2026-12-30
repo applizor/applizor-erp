@@ -81,11 +81,55 @@ const allClientAssigneesInProject = async (projectId: string, ids: string[]): Pr
 const canManageClientAssignees = (access: ProjectAccess): boolean =>
     access.isMainClient || !!access.membership?.canManageTasks;
 
-/** Portal board status -> project workflow category (portal me sirf 3 columns). */
+/** Portal board status -> project workflow category (legacy 3-column compatibility). */
 const PORTAL_STATUS_CATEGORY: Record<string, string> = {
     'todo': 'todo',
     'in-progress': 'in_progress',
     'done': 'done',
+};
+
+/**
+ * Resolves a portal-supplied task status to a valid project status key:
+ * - If the project defines custom `ProjectStatus` rows, accepts any exact `key` with
+ *   `portalVisible: true` (rejecting hidden/unknown keys), OR maps legacy
+ *   `'todo' | 'in-progress' | 'done'` to the first matching `portalVisible` row.
+ * - If the project is legacy (0 `ProjectStatus` rows), allows `'todo' | 'in-progress' | 'review' | 'done'`.
+ */
+const resolvePortalStatusTarget = async (
+    projectId: string,
+    rawStatus: string,
+): Promise<{ key?: string; error?: string }> => {
+    const statuses = await prisma.projectStatus.findMany({
+        where: { projectId },
+        orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+        select: { key: true, category: true, portalVisible: true },
+    });
+
+    if (statuses.length === 0) {
+        if (['todo', 'in-progress', 'review', 'done'].includes(rawStatus)) {
+            return { key: rawStatus };
+        }
+        return { error: 'Invalid status. Allowed: todo, in-progress, review, done' };
+    }
+
+    const exact = statuses.find((s) => s.key === rawStatus);
+    if (exact) {
+        if (!exact.portalVisible) {
+            return { error: 'This workflow status is not visible in the client portal' };
+        }
+        return { key: exact.key };
+    }
+
+    const legacyCategory = PORTAL_STATUS_CATEGORY[rawStatus];
+    if (legacyCategory) {
+        const visibleInCat = statuses.find((s) => s.category === legacyCategory && s.portalVisible);
+        if (visibleInCat) return { key: visibleInCat.key };
+        const fallbackInCat = statuses.find((s) => s.category === legacyCategory);
+        if (fallbackInCat) return { key: fallbackInCat.key };
+        return { key: rawStatus };
+    }
+
+    return { error: 'Invalid status for this project workflow' };
 };
 
 /**
@@ -176,11 +220,61 @@ const notifyNewClientAssignees = async (
                 title: 'Task assigned',
                 message: `You were assigned "${task.title}" in ${project.name} by ${assignedByName}.`,
                 type: 'task_assigned',
-                link: `/portal/projects/${project.id}`,
+                link: `/portal/projects/${project.id}?taskId=${task.id}`,
             });
         } catch (notificationError) {
             console.error('Portal assignment notification error:', notificationError);
         }
+    }
+};
+
+const notifyPortalCommentRecipients = async (params: {
+    task: { id: string; title: string; projectId?: string | null; project?: { id: string; name: string; clientId?: string | null; companyId: string } | null };
+    actor: NonNullable<ClientAuthRequest['portalActor']>;
+    commenterName: string;
+    content: string;
+}): Promise<void> => {
+    const { task, actor, commenterName, content } = params;
+    const project = task.project;
+    if (!project || !task.projectId) return;
+
+    try {
+        const link = `/portal/projects/${project.id}?taskId=${task.id}`;
+        const plainPreview = String(content ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const bodyMsg = `${commenterName} commented on "${task.title}"${plainPreview ? `: ${plainPreview}` : '.'}`;
+
+        // Notify main client when a client team member comments
+        if (actor.actorType === 'client_member' && project.clientId) {
+            await NotificationService.createNotification({
+                companyId: project.companyId,
+                clientId: project.clientId,
+                title: 'New comment on task',
+                message: bodyMsg,
+                type: 'task_update',
+                link,
+            });
+        }
+
+        // Notify assigned active client team members (except sender)
+        const assignees = await prisma.taskClientAssignee?.findMany?.({
+            where: { taskId: task.id },
+            select: { clientTeamMemberId: true },
+        }) ?? [];
+
+        for (const row of assignees) {
+            if (!row?.clientTeamMemberId) continue;
+            if (actor.actorType === 'client_member' && row.clientTeamMemberId === actor.memberId) continue;
+            await NotificationService.createNotification({
+                companyId: project.companyId,
+                clientTeamMemberId: row.clientTeamMemberId,
+                title: 'New comment on task',
+                message: bodyMsg,
+                type: 'task_update',
+                link,
+            });
+        }
+    } catch (error) {
+        console.error('Portal comment recipient notification error:', error);
     }
 };
 
@@ -290,7 +384,7 @@ export const createPortalTask = async (req: ClientAuthRequest, res: Response) =>
         });
 
         // Real-time Update
-        NotificationService.emitProjectUpdate(projectId, 'TASK_CREATED', task);
+        NotificationService.emitProjectUpdate(projectId, 'TASK_CREATED', task, access.project.companyId);
 
         // PM-4: project managers/admins ko staff notification (title/priority/link).
         await notifyProjectStaffOfPortalIssue(access.project, task);
@@ -403,13 +497,6 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
         const { id: taskId } = req.params;
         const { title, description, status, position, clientAssigneeIds } = req.body;
 
-        const PORTAL_TASK_STATUSES = ['todo', 'in-progress', 'done'] as const;
-        if (status !== undefined && status !== null && !(PORTAL_TASK_STATUSES as readonly string[]).includes(status)) {
-            return res.status(400).json({
-                error: `Invalid status. Allowed: ${PORTAL_TASK_STATUSES.join(', ')}`
-            });
-        }
-
         const parsedAssigneeIds = parseClientAssigneeIds(clientAssigneeIds);
         if (!parsedAssigneeIds.ok) {
             return res.status(400).json({ error: 'clientAssigneeIds must be an array of member ids' });
@@ -458,28 +545,12 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
 
         let mappedStatus: string | undefined;
         if (status !== undefined && status !== null) {
-            mappedStatus = await mapPortalStatusToProjectStatus(task.projectId!, status);
+            const resolved = await resolvePortalStatusTarget(task.projectId!, String(status));
+            if (resolved.error) return res.status(400).json({ error: resolved.error });
+            mappedStatus = resolved.key;
         }
 
-        const updated = await prisma.task.update({
-            where: { id: taskId },
-            data: {
-                title: title !== undefined ? String(title).trim() : undefined,
-                description: description !== undefined ? String(description) : undefined,
-                status: mappedStatus,
-                position: parsedPosition,
-            },
-            include: {
-                assignee: { select: { firstName: true } },
-                assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
-                clientAssignees: {
-                    include: { clientTeamMember: { select: { id: true, name: true } } },
-                },
-            },
-        });
-
-        // Replace the client assignee set atomically (delete + recreate in one transaction).
-        // Sirf naye add hue members ko email jayega (old set vs new set diff).
+        // Replace client assignee set atomically before reading/emitting final task state
         let newlyAssignedIds: string[] = [];
         if (parsedAssigneeIds.ids !== undefined) {
             const existing = await prisma.taskClientAssignee.findMany({
@@ -502,8 +573,25 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
             await prisma.$transaction(operations);
         }
 
+        const updated = await prisma.task.update({
+            where: { id: taskId },
+            data: {
+                title: title !== undefined ? String(title).trim() : undefined,
+                description: description !== undefined ? String(description) : undefined,
+                status: mappedStatus,
+                position: parsedPosition,
+            },
+            include: {
+                assignee: { select: { firstName: true } },
+                assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+                clientAssignees: {
+                    include: { clientTeamMember: { select: { id: true, name: true } } },
+                },
+            },
+        });
+
         // Notify Team
-        NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', updated);
+        NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', updated, access.project.companyId);
 
         if (mappedStatus && mappedStatus !== task.status) {
             const isMember = req.portalActor!.actorType === 'client_member';
@@ -630,7 +718,7 @@ export const uploadPortalTaskDocument = async (req: ClientAuthRequest, res: Resp
             });
         }));
 
-        NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', task);
+        NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', task, access.project.companyId);
 
         res.status(201).json(uploadedDocuments);
 
@@ -806,13 +894,15 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
         });
 
         // Notify Team
-        NotificationService.emitProjectUpdate(task.projectId!, 'COMMENT_ADDED', { taskId: id, comment });
+        NotificationService.emitProjectUpdate(task.projectId!, 'COMMENT_ADDED', { taskId: id, comment, task }, access.project.companyId);
 
-        // Handle Mentions (Client mentioning Team)
+        // Handle Mentions (Client mentioning Team) & portal teammate notifications
         const commenterName = isMember
             ? `${req.clientTeamMember?.name || 'Client Team Member'} (Client)`
             : `${req.client!.name} (Client)`;
         NotificationService.handleMentions(content, commenterName, task, task.project, task.project!.companyId);
+        notifyPortalCommentRecipients({ task, actor, commenterName, content })
+            .catch((err) => console.error('Portal comment notification error:', err));
 
         res.status(201).json(comment);
     } catch (error) {
@@ -952,7 +1042,7 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
         }
 
         // Real-time Update
-        NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', { ...task, status: newStatus });
+        NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', { ...task, status: newStatus }, access.project.companyId);
 
         // Trigger Automation
         if (task.status !== newStatus) {

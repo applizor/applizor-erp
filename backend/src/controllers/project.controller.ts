@@ -986,6 +986,23 @@ export const addProjectClientMember = async (req: AuthRequest, res: Response) =>
                 ...flags,
             }
         });
+        try {
+            const { getIO } = await import('../socket');
+            getIO().to(`client_member:${clientTeamMemberId}`).emit('PORTAL_PERMISSIONS_UPDATED', { projectId: id });
+            if (member.status === 'active') {
+                const { NotificationService } = await import('../services/notification.service');
+                await NotificationService.createNotification({
+                    companyId: req.user!.companyId,
+                    clientTeamMemberId,
+                    title: 'Project access granted',
+                    message: `You were added to "${project.name}" as ${created.role}.`,
+                    type: 'info',
+                    link: `/portal/projects/${id}`,
+                });
+            }
+        } catch {
+            // Non-blocking in tests
+        }
         res.status(201).json(created);
     } catch (error: any) {
         console.error('Add project client member error:', error);
@@ -1030,6 +1047,21 @@ export const updateProjectClientMember = async (req: AuthRequest, res: Response)
             where: { id: memberId },
             data,
         });
+        try {
+            const { getIO } = await import('../socket');
+            getIO().to(`client_member:${existing.clientTeamMemberId}`).emit('PORTAL_PERMISSIONS_UPDATED', { projectId: id });
+            const { NotificationService } = await import('../services/notification.service');
+            await NotificationService.createNotification({
+                companyId: req.user!.companyId,
+                clientTeamMemberId: existing.clientTeamMemberId,
+                title: 'Project permissions updated',
+                message: `Your access in "${project.name}" was updated (${updated.role}).`,
+                type: 'info',
+                link: `/portal/projects/${id}`,
+            });
+        } catch {
+            // Non-blocking in tests
+        }
         res.json(updated);
     } catch (error) {
         console.error('Update project client member error:', error);
@@ -1066,6 +1098,12 @@ export const removeProjectClientMember = async (req: AuthRequest, res: Response)
                 where: { projectId: id, clientTeamMemberId: existing.clientTeamMemberId },
             });
         });
+        try {
+            const { getIO } = await import('../socket');
+            getIO().to(`client_member:${existing.clientTeamMemberId}`).emit('PORTAL_PERMISSIONS_UPDATED', { projectId: id, removed: true });
+        } catch {
+            // ignore in tests
+        }
         res.json({ message: 'Client team member removed' });
     } catch (error) {
         console.error('Remove project client member error:', error);
@@ -1512,6 +1550,12 @@ export const uploadProjectDocument = async (req: AuthRequest, res: Response) => 
         });
 
         res.status(201).json(document);
+        try {
+            const { NotificationService } = await import('../services/notification.service');
+            NotificationService.emitProjectUpdate(id, 'PORTAL_DOCUMENT_UPDATED', { id: document.id, projectId: id }, req.user!.companyId);
+        } catch {
+            // Non-blocking
+        }
     } catch (error: any) {
         console.error("Upload Error", error);
         res.status(500).json({ error: 'Failed to upload document' });
@@ -1533,6 +1577,14 @@ export const deleteProjectDocument = async (req: AuthRequest, res: Response) => 
         }
 
         await prisma.document.delete({ where: { id: docId } });
+        if (document.projectId) {
+            try {
+                const { NotificationService } = await import('../services/notification.service');
+                NotificationService.emitProjectUpdate(document.projectId, 'PORTAL_DOCUMENT_UPDATED', { id: docId, projectId: document.projectId, deleted: true }, req.user!.companyId);
+            } catch {
+                // Non-blocking
+            }
+        }
         res.json({ message: 'Document deleted' });
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete document' });

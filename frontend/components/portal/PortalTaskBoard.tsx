@@ -1,346 +1,855 @@
 'use client';
 
-import { MessageSquare, CheckCircle2, Circle, PlayCircle, Clock, Eye, Inbox } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DragDropContext, Draggable, DropResult } from '@hello-pangea/dnd';
+import {
+    CheckCircle2,
+    Clock,
+    Eye,
+    FileText,
+    MessageSquare,
+    Paperclip,
+    RotateCcw,
+    XCircle,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { StrictModeDroppable } from '@/components/ui/StrictModeDroppable';
 import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
-import { priorityBadgeClass, columnDroppableClass, formatTaskDateTime, formatTaskDateFull } from '@/components/tasks/KanbanTaskCard';
-import { useTheme } from '@/context/ThemeContext';
+import { Dialog } from '@/components/ui/Dialog';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import {
+    MobileCard,
+    MobileCardActions,
+    MobileCardField,
+    MobileCardFields,
+    MobileCardHeader,
+    MobileCardList,
+} from '@/components/ui/MobileCardList';
+import {
+    priorityBadgeClass,
+    columnDroppableClass,
+    formatTaskDateTime,
+    formatTaskDateFull,
+} from '@/components/tasks/KanbanTaskCard';
 
 export interface PortalProjectStatus {
     id: string;
     key: string;
     label: string;
+    name?: string;
     color?: string;
-    category: string; // todo | in_progress | review | done
+    category: string;
     order?: number;
     portalVisible?: boolean;
 }
-
-const COLUMNS = [
-    { id: 'todo', title: 'To Do', icon: Circle, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-200' },
-    { id: 'in-progress', title: 'In Progress', icon: PlayCircle, color: 'text-blue-600', bg: 'bg-blue-50/50', border: 'border-blue-200' },
-    { id: 'review', title: 'In Review', icon: Eye, color: 'text-amber-600', bg: 'bg-amber-50/50', border: 'border-amber-200' },
-    { id: 'done', title: 'Completed', icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50/50', border: 'border-emerald-200' },
-];
-
-const MOVE_OPTIONS = [
-    { value: 'todo', label: 'To Do' },
-    { value: 'in-progress', label: 'In Progress' },
-    { value: 'done', label: 'Completed' },
-];
 
 interface PortalTaskBoardProps {
     tasks: any[];
     statuses?: PortalProjectStatus[];
     onTaskClick: (task: any) => void;
-    /** Portal Team role flag (canManageTasks). False hides drag/move controls. */
     canManage?: boolean;
+    viewMode?: 'board' | 'table';
+    isReviewQueue?: boolean;
+    onTaskUpdated?: () => void;
+    emptyTitle?: string;
+    emptyDescription?: string;
 }
 
+const DEFAULT_COLUMNS: PortalProjectStatus[] = [
+    { id: 'default-todo', key: 'todo', label: 'To Do', color: '#64748b', category: 'todo', order: 0, portalVisible: true },
+    { id: 'default-in-progress', key: 'in-progress', label: 'In Progress', color: '#2563eb', category: 'in_progress', order: 1, portalVisible: true },
+    { id: 'default-review', key: 'review', label: 'Ready for Review', color: '#7c3aed', category: 'review', order: 2, portalVisible: true },
+    { id: 'default-done', key: 'done', label: 'Completed', color: '#059669', category: 'done', order: 3, portalVisible: true },
+];
+
+const getInitials = (name?: string | null): string => {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    return parts.slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+};
+
+const humanizeStatusKey = (key?: string): string =>
+    (key || 'unknown')
+        .replace(/[_-]+/g, ' ')
+        .trim()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+const resolveTaskColumnKey = (taskStatus: string, columns: PortalProjectStatus[]): string => {
+    const exact = columns.find((col) => col.key === taskStatus);
+    if (exact) return exact.key;
+
+    const normalized = (taskStatus || '').toLowerCase();
+    if (['todo', 'backlog', 'open', 'new'].includes(normalized)) {
+        return columns.find((c) => c.category === 'todo')?.key || columns[0]?.key || 'todo';
+    }
+    if (['in-progress', 'in_progress', 'doing', 'active', 'blocked'].includes(normalized)) {
+        return columns.find((c) => c.category === 'in_progress')?.key || columns[0]?.key || 'in-progress';
+    }
+    if (['review', 'in-review', 'qa', 'testing', 'uat'].includes(normalized)) {
+        return columns.find((c) => c.category === 'review')?.key || columns[0]?.key || 'review';
+    }
+    if (['done', 'completed', 'closed', 'resolved'].includes(normalized)) {
+        return columns.find((c) => c.category === 'done')?.key || columns[columns.length - 1]?.key || 'done';
+    }
+    return columns[0]?.key || taskStatus || 'todo';
+};
+
 export default function PortalTaskBoard({
-    tasks: initialTasks,
-    statuses = [],
+    tasks,
+    statuses,
     onTaskClick,
     canManage = true,
+    viewMode = 'board',
+    isReviewQueue = false,
+    onTaskUpdated,
+    emptyTitle = 'No tasks match your filters',
+    emptyDescription = 'Try clearing your search or status filter, or create a new request.',
 }: PortalTaskBoardProps) {
-    const { theme } = useTheme();
-    const isGlass = theme !== 'default';
-    const [tasks, setTasks] = useState<any[]>(initialTasks);
     const toast = useToast();
-    const dragMovedRef = useRef(false);
+    const [boardTasks, setBoardTasks] = useState<any[]>(tasks || []);
+    const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
+    const [rejectModalTask, setRejectModalTask] = useState<any | null>(null);
+    const [rejectionReason, setRejectionReason] = useState('');
+    const [submittingReview, setSubmittingReview] = useState(false);
 
     useEffect(() => {
-        setTasks(initialTasks);
-    }, [initialTasks]);
+        setBoardTasks(tasks || []);
+    }, [tasks]);
 
-    const statusMetaMap = useMemo(() => {
-        const map = new Map<string, PortalProjectStatus>();
-        for (const s of statuses) map.set(s.key, s);
-        return map;
+    const columns = useMemo<PortalProjectStatus[]>(() => {
+        const source = statuses && statuses.length > 0 ? statuses : DEFAULT_COLUMNS;
+        return source
+            .filter((s) => s.portalVisible !== false)
+            .map((s) => ({
+                ...s,
+                label: s.label || s.name || humanizeStatusKey(s.key),
+                color: s.color || '#64748b',
+            }))
+            .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     }, [statuses]);
 
-    // Bucket every task by workflow category so custom status keys are never silently dropped.
-    const resolveColumnId = useCallback((statusKey?: string | null): string => {
-        if (!statusKey) return 'todo';
-        const meta = statusMetaMap.get(statusKey);
-        if (meta) {
-            if (meta.category === 'todo') return 'todo';
-            if (meta.category === 'in_progress') return 'in-progress';
-            if (meta.category === 'review') return 'review';
-            if (meta.category === 'done') return 'done';
+    const statusByKey = useMemo(() => {
+        const map = new Map<string, PortalProjectStatus>();
+        for (const col of columns) {
+            map.set(col.key, col);
         }
-        if (['todo', 'backlog'].includes(statusKey)) return 'todo';
-        if (['in-progress'].includes(statusKey)) return 'in-progress';
-        if (['review'].includes(statusKey)) return 'review';
-        if (['done', 'cancelled'].includes(statusKey)) return 'done';
-        return 'other';
-    }, [statusMetaMap]);
+        return map;
+    }, [columns]);
 
-    const calculatePosition = useCallback((items: any[], index: number) => {
-        if (items.length === 0) return 0;
-        if (index === 0) return (items[0]?.position ?? 0) - 1024;
-        if (index >= items.length) return (items[items.length - 1]?.position ?? 0) + 1024;
-        const prev = items[index - 1]?.position ?? 0;
-        const next = items[index]?.position ?? 0;
-        return (prev + next) / 2;
-    }, []);
+    const moveOptions = useMemo(
+        () => columns.map((col) => ({ value: col.key, label: col.label })),
+        [columns]
+    );
 
-    const getDestinationTasks = useCallback((taskId: string, colId: string) => {
-        return tasks
-            .filter(t => t.id !== taskId && resolveColumnId(t.status) === colId)
-            .sort((a, b) => (a.position || 0) - (b.position || 0));
-    }, [tasks, resolveColumnId]);
-
-    const moveTask = useCallback(async (taskId: string, targetColId: string, targetIndex: number) => {
-        if (!['todo', 'in-progress', 'done'].includes(targetColId)) {
-            toast.info('Tasks in Review or custom stages are moved from the task detail modal or by the delivery team.');
-            return;
+    const groupedByColumn = useMemo(() => {
+        const map: Record<string, any[]> = {};
+        for (const col of columns) {
+            map[col.key] = [];
         }
-        const movedTask = tasks.find(t => t.id === taskId);
-        if (!movedTask) return;
-
-        const destinationColTasks = getDestinationTasks(taskId, targetColId);
-        const newPosition = calculatePosition(destinationColTasks, targetIndex);
-        const updatedTask = { ...movedTask, status: targetColId, position: newPosition };
-
-        setTasks(prev => prev.map(t => (t.id === taskId ? updatedTask : t)));
-
-        try {
-            await api.put(`/portal/tasks/${taskId}`, { status: targetColId, position: newPosition });
-        } catch (error: any) {
-            const code = error?.response?.status;
-            toast.error(code === 403
-                ? "You don't have permission to move this task"
-                : error?.response?.data?.error || 'Failed to update task position');
-            setTasks(initialTasks);
+        for (const task of boardTasks) {
+            const targetKey = resolveTaskColumnKey(task.status, columns);
+            if (!map[targetKey]) map[targetKey] = [];
+            map[targetKey].push(task);
         }
-    }, [tasks, getDestinationTasks, calculatePosition, toast, initialTasks]);
+        return map;
+    }, [boardTasks, columns]);
 
-    const onDragEnd = useCallback(async (result: DropResult) => {
-        const { source, destination, draggableId } = result;
-        setTimeout(() => { dragMovedRef.current = false; }, 0);
-        if (!canManage) return;
-        if (!destination) return;
-        if (source.droppableId === destination.droppableId && source.index === destination.index) return;
-        await moveTask(draggableId, destination.droppableId, destination.index);
-    }, [moveTask, canManage]);
-
-    const handleMoveTask = useCallback((taskId: string, nextStatus: string) => {
-        const destinationColTasks = getDestinationTasks(taskId, nextStatus);
-        moveTask(taskId, nextStatus, destinationColTasks.length);
-    }, [getDestinationTasks, moveTask]);
-
-    const groupedTasks = useMemo(() => {
-        const groups: Record<string, any[]> = { todo: [], 'in-progress': [], review: [], done: [], other: [] };
-        tasks.forEach(task => {
-            const colId = resolveColumnId(task.status);
-            if (!groups[colId]) groups[colId] = [];
-            groups[colId].push(task);
-        });
-        Object.values(groups).forEach(group => group.sort((a, b) => {
-            const aTime = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-            const bTime = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
-            return bTime - aTime;
-        }));
-        return groups;
-    }, [tasks, resolveColumnId]);
-
-    const visibleColumns = useMemo(() => {
-        const list = [...COLUMNS];
-        if ((groupedTasks.other || []).length > 0) {
-            list.push({ id: 'other', title: 'Other Stages', icon: Inbox, color: 'text-slate-600', bg: 'bg-slate-100', border: 'border-slate-200' });
-        }
-        // Only show Review column when there are review tasks or caller didn't split review out
-        return list.filter(col => col.id !== 'review' || (groupedTasks.review || []).length > 0);
-    }, [groupedTasks]);
-
-    const renderCardContent = (task: any, columnId: string, isClone = false) => {
-        const statusMeta = statusMetaMap.get(task.status);
-        const showCustomLabel = statusMeta && !['todo', 'in-progress', 'done'].includes(task.status);
-        const moveValue = ['todo', 'in-progress', 'done'].includes(columnId) ? columnId : '';
-
+    const getTaskStatusMeta = (task: any): PortalProjectStatus => {
+        const direct = statusByKey.get(task.status);
+        if (direct) return direct;
+        const resolvedKey = resolveTaskColumnKey(task.status, columns);
         return (
-            <>
-                <div className="flex justify-between items-start mb-2">
-                    <div className="flex gap-1.5 flex-wrap">
-                        {task.type === 'bug' && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 text-[11px] font-medium border border-rose-200">
-                                Bug
-                            </span>
-                        )}
-                        <span className={`px-1.5 py-0.5 rounded text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}>
-                            {task.priority || 'medium'}
-                        </span>
-                        {showCustomLabel && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium border border-slate-200">
-                                {statusMeta.label}
-                            </span>
-                        )}
-                    </div>
-                </div>
-
-                <h4 className="text-[13px] font-semibold text-slate-800 leading-snug mb-2.5 line-clamp-2">
-                    {task.title}
-                </h4>
-
-                {canManage && !isClone && (
-                    <div className="mb-2">
-                        <KanbanMoveSelect
-                            label={`Move "${task.title}" to another stage`}
-                            value={moveValue}
-                            options={MOVE_OPTIONS}
-                            onChange={(nextStatus) => handleMoveTask(task.id, nextStatus)}
-                        />
-                    </div>
-                )}
-
-                <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 mt-2 gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                            #{String(task.id).split('-')[0].toUpperCase()}
-                        </span>
-                        {task.updatedAt && (
-                            <div
-                                className="flex items-center gap-1 text-[11px] text-slate-500 truncate"
-                                title={`Updated ${formatTaskDateFull(task.updatedAt)}`}
-                            >
-                                <Clock size={11} className="shrink-0" />
-                                <span className="truncate">{formatTaskDateTime(task.updatedAt)}</span>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                        {(task._count?.comments > 0 || task.comments?.length > 0) && (
-                            <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                                <MessageSquare size={11} />
-                                <span>{task._count?.comments || task.comments?.length}</span>
-                            </div>
-                        )}
-
-                        {task.assignee?.firstName ? (
-                            <div
-                                className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 border border-primary-200 flex items-center justify-center text-[11px] font-semibold uppercase"
-                                title={`Assigned to ${task.assignee.firstName}`}
-                            >
-                                {task.assignee.firstName[0]}
-                            </div>
-                        ) : null}
-                    </div>
-                </div>
-            </>
+            statusByKey.get(resolvedKey) || {
+                id: task.status || 'unknown',
+                key: task.status || 'unknown',
+                label: humanizeStatusKey(task.status),
+                color: '#64748b',
+                category: 'todo',
+            }
         );
     };
 
-    return (
-        <DragDropContext
-            onDragStart={() => { dragMovedRef.current = true; }}
-            onDragEnd={onDragEnd}
-        >
-            <div className={`grid grid-cols-1 md:grid-cols-2 ${visibleColumns.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'} gap-4 min-h-[320px]${isGlass ? ' portal-task-board' : ''}`}>
-                {visibleColumns.map(col => {
-                    const colTasks = groupedTasks[col.id] || [];
-                    const isDroppableColumn = ['todo', 'in-progress', 'done'].includes(col.id);
+    const renderAssignees = (task: any) => {
+        const clientList: Array<{ id: string; name: string }> = (task.clientAssignees || [])
+            .map((ca: any) => ca.clientTeamMember)
+            .filter(Boolean);
+        const staffList: Array<{ id: string; firstName: string; lastName?: string }> = (
+            task.assignees || []
+        )
+            .map((a: any) => a.user)
+            .filter(Boolean);
+        if (staffList.length === 0 && task.assignee) {
+            staffList.push(task.assignee);
+        }
+
+        if (clientList.length === 0 && staffList.length === 0) {
+            return <span className="text-[11px] text-slate-400">Unassigned</span>;
+        }
+
+        return (
+            <div className="flex items-center -space-x-1.5 overflow-hidden">
+                {clientList.slice(0, 2).map((cm) => (
+                    <span
+                        key={`c-${cm.id}`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700"
+                        title={`${cm.name} (Client Team)`}
+                    >
+                        {getInitials(cm.name)}
+                    </span>
+                ))}
+                {staffList.slice(0, 2).map((emp) => {
+                    const fullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
                     return (
-                        <div
-                            key={col.id}
-                            className={`flex flex-col min-h-[260px] ${isGlass ? 'kanban-column glass-panel' : 'bg-white/55 border-slate-900/[0.08]'} rounded-xl border overflow-hidden`}
+                        <span
+                            key={`s-${emp.id}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 border border-white text-[10px] font-semibold text-slate-700"
+                            title={`${fullName} (Delivery Team)`}
                         >
-                            <div className={`px-4 py-3 border-b flex justify-between items-center bg-white ${col.border}${isGlass ? ' glass-card' : ''}`}>
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <col.icon size={15} className={`${col.color} shrink-0`} />
-                                    <h3 className="text-xs font-semibold text-slate-700 truncate">
-                                        {col.title}
-                                    </h3>
-                                </div>
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold text-slate-600 tabular-nums">
-                                    {colTasks.length}
-                                </span>
-                            </div>
-
-                            <StrictModeDroppable
-                                droppableId={col.id}
-                                isDropDisabled={!canManage || !isDroppableColumn}
-                                renderClone={(provided, _snapshot, rubric) => {
-                                    const task = groupedTasks[rubric.source.droppableId]?.[rubric.source.index];
-                                    if (!task) return null;
-                                    return (
-                                        <div
-                                            ref={provided.innerRef}
-                                            {...provided.draggableProps}
-                                            {...provided.dragHandleProps}
-                                            className={[
-                                                'group bg-white p-3.5 rounded-lg border border-slate-200 shadow-xl ring-2 ring-primary-500/25 z-50 opacity-95 cursor-grabbing select-none',
-                                                isGlass ? 'kanban-card is-dragging' : '',
-                                            ].join(' ')}
-                                        >
-                                            {renderCardContent(task, rubric.source.droppableId, true)}
-                                        </div>
-                                    );
-                                }}
-                            >
-                                {(provided, snapshot) => (
-                                    <div
-                                        ref={provided.innerRef}
-                                        {...provided.droppableProps}
-                                        className={columnDroppableClass(snapshot.isDraggingOver)}
-                                    >
-                                        {colTasks.length === 0 && (
-                                            <div className="flex flex-col items-center justify-center text-center p-6 opacity-70">
-                                                <div className={`w-10 h-10 rounded-full ${col.bg} flex items-center justify-center mb-2`}>
-                                                    <col.icon size={18} className={col.color} />
-                                                </div>
-                                                <p className="text-xs text-slate-400 font-medium">
-                                                    {snapshot.isDraggingOver ? 'Drop here' : 'No tasks'}
-                                                </p>
-                                            </div>
-                                        )}
-
-                                        {colTasks.map((task, index) => (
-                                            <Draggable
-                                                key={task.id}
-                                                draggableId={task.id}
-                                                index={index}
-                                                isDragDisabled={!canManage || !isDroppableColumn}
-                                            >
-                                                {(provided, snapshot) => (
-                                                    <div
-                                                        ref={provided.innerRef}
-                                                        {...provided.draggableProps}
-                                                        {...provided.dragHandleProps}
-                                                        style={provided.draggableProps.style}
-                                                        onClick={() => {
-                                                            if (dragMovedRef.current) {
-                                                                dragMovedRef.current = false;
-                                                                return;
-                                                            }
-                                                            onTaskClick(task);
-                                                        }}
-                                                        className={[
-                                                            'group bg-white p-3.5 rounded-lg border shadow-sm select-none transition-all',
-                                                            snapshot.isDragging
-                                                                ? 'shadow-xl ring-2 ring-primary-500/25 z-50 opacity-95 cursor-grabbing'
-                                                                : 'border-slate-200 cursor-pointer hover:shadow-md hover:border-primary-300',
-                                                            isGlass ? 'kanban-card' : '',
-                                                        ].join(' ')}
-                                                    >
-                                                        {renderCardContent(task, col.id)}
-                                                    </div>
-                                                )}
-                                            </Draggable>
-                                        ))}
-                                        {provided.placeholder}
-                                    </div>
-                                )}
-                            </StrictModeDroppable>
-                        </div>
+                            {getInitials(fullName)}
+                        </span>
                     );
                 })}
+                {clientList.length + staffList.length > 4 && (
+                    <span className="inline-flex h-6 px-1.5 items-center justify-center rounded-full bg-slate-100 border border-white text-[10px] font-medium text-slate-600">
+                        +{clientList.length + staffList.length - 4}
+                    </span>
+                )}
             </div>
-        </DragDropContext>
+        );
+    };
+
+    const moveTaskToStatus = async (taskId: string, nextStatusKey: string, nextPosition?: number) => {
+        if (!canManage) {
+            toast.info('You have read-only task access on this project.');
+            return;
+        }
+
+        const existingTask = boardTasks.find((t) => t.id === taskId);
+        if (!existingTask) return;
+        const previousTasks = boardTasks;
+
+        setUpdatingTaskId(taskId);
+        setBoardTasks((prev) =>
+            prev.map((t) =>
+                t.id === taskId
+                    ? { ...t, status: nextStatusKey, updatedAt: new Date().toISOString() }
+                    : t
+            )
+        );
+
+        try {
+            await api.put(`/portal/tasks/${taskId}`, {
+                status: nextStatusKey,
+                ...(typeof nextPosition === 'number' ? { position: nextPosition } : {}),
+            });
+            const colLabel = statusByKey.get(nextStatusKey)?.label || humanizeStatusKey(nextStatusKey);
+            toast.success(`Moved to ${colLabel}`);
+            onTaskUpdated?.();
+        } catch (err: any) {
+            setBoardTasks(previousTasks);
+            toast.error(err?.response?.data?.error || 'Failed to update task status');
+        } finally {
+            setUpdatingTaskId(null);
+        }
+    };
+
+    const onDragEnd = (result: DropResult) => {
+        const { source, destination, draggableId } = result;
+        if (!destination || !canManage) return;
+        if (
+            source.droppableId === destination.droppableId &&
+            source.index === destination.index
+        ) {
+            return;
+        }
+
+        const targetColId = destination.droppableId;
+        const destTasks = groupedByColumn[targetColId] || [];
+        let newPosition = 0;
+
+        if (destTasks.length === 0) {
+            newPosition = 1000;
+        } else if (destination.index === 0) {
+            newPosition = (destTasks[0]?.position || 0) / 2;
+        } else if (destination.index >= destTasks.length) {
+            newPosition = (destTasks[destTasks.length - 1]?.position || 0) + 1000;
+        } else {
+            const prevTask = destTasks[destination.index - 1];
+            const nextTask = destTasks[destination.index];
+            newPosition = ((prevTask?.position || 0) + (nextTask?.position || 0)) / 2;
+        }
+
+        moveTaskToStatus(draggableId, targetColId, newPosition);
+    };
+
+    const handleApprove = async (task: any, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!canManage || updatingTaskId === task.id) return;
+        setUpdatingTaskId(task.id);
+        try {
+            await api.put(`/portal/tasks/${task.id}/status`, { action: 'approve' });
+            toast.success('Task approved');
+            onTaskUpdated?.();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to approve task');
+        } finally {
+            setUpdatingTaskId(null);
+        }
+    };
+
+    const openRequestChanges = (task: any, e: React.MouseEvent) => {
+        e.stopPropagation();
+        setRejectModalTask(task);
+        setRejectionReason('');
+    };
+
+    const handleConfirmReject = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!rejectModalTask || !rejectionReason.trim()) return;
+        setSubmittingReview(true);
+        try {
+            await api.put(`/portal/tasks/${rejectModalTask.id}/status`, {
+                action: 'reject',
+                reason: rejectionReason.trim(),
+            });
+            toast.success('Changes requested');
+            setRejectModalTask(null);
+            setRejectionReason('');
+            onTaskUpdated?.();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to request changes');
+        } finally {
+            setSubmittingReview(false);
+        }
+    };
+
+    const renderReviewActions = (task: any, meta: PortalProjectStatus, compact = false) => {
+        if (!canManage || meta.category !== 'review') return null;
+        const isBusy = updatingTaskId === task.id;
+        return (
+            <div
+                className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'mt-2.5 pt-2.5 border-t border-slate-100'}`}
+                onClick={(e) => e.stopPropagation()}
+            >
+                <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={(e) => handleApprove(task, e)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+                >
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    Approve
+                </button>
+                <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={(e) => openRequestChanges(task, e)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 transition-colors"
+                >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    Request Changes
+                </button>
+            </div>
+        );
+    };
+
+    // Shared rejection modal (available across board, queue, and table views)
+    const rejectionDialog = (
+        <Dialog
+            isOpen={Boolean(rejectModalTask)}
+            onClose={() => !submittingReview && setRejectModalTask(null)}
+            title="Request Changes"
+            subtitle={rejectModalTask?.title}
+            maxWidth="sm"
+        >
+            <form onSubmit={handleConfirmReject} className="space-y-4">
+                <div className="ent-form-group">
+                    <label htmlFor="portal-reject-reason" className="ent-label">
+                        What needs to be changed? *
+                    </label>
+                    <textarea
+                        id="portal-reject-reason"
+                        className="ent-input min-h-[100px] py-2"
+                        placeholder="Describe clearly what needs to be fixed or updated..."
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                        required
+                        autoFocus
+                    />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setRejectModalTask(null)}
+                        disabled={submittingReview}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        type="submit"
+                        isLoading={submittingReview}
+                        disabled={submittingReview || !rejectionReason.trim()}
+                    >
+                        Submit Feedback
+                    </Button>
+                </div>
+            </form>
+        </Dialog>
+    );
+
+    if (boardTasks.length === 0 && (viewMode === 'table' || isReviewQueue)) {
+        return (
+            <>
+                <div className="ent-card p-6">
+                    <EmptyState
+                        icon={CheckCircle2}
+                        title={emptyTitle}
+                        description={emptyDescription}
+                    />
+                </div>
+                {rejectionDialog}
+            </>
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 1) TABLE + MOBILE CARD VIEW
+    // -----------------------------------------------------------------------
+    if (viewMode === 'table') {
+        return (
+            <>
+                <div className="ent-card overflow-hidden">
+                    <div className="ent-table-container hidden md:block">
+                        <table className="ent-table w-full">
+                            <caption className="sr-only">Project tasks</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" className="text-left">Task</th>
+                                    <th scope="col" className="text-left">Status</th>
+                                    <th scope="col" className="text-left">Priority</th>
+                                    <th scope="col" className="text-left">Type</th>
+                                    <th scope="col" className="text-left">Assignees</th>
+                                    <th scope="col" className="text-left">Updated</th>
+                                    <th scope="col" className="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {boardTasks.map((task) => {
+                                    const statusMeta = getTaskStatusMeta(task);
+                                    const resolvedStatusKey = resolveTaskColumnKey(task.status, columns);
+                                    return (
+                                        <tr
+                                            key={task.id}
+                                            onClick={() => onTaskClick(task)}
+                                            className="cursor-pointer hover:bg-slate-50/80 transition-colors"
+                                        >
+                                            <td className="max-w-[340px]">
+                                                <div className="flex items-start gap-2 min-w-0">
+                                                    <span className="font-mono text-[11px] text-slate-400 shrink-0 pt-0.5">
+                                                        #{task.id?.slice(0, 6).toUpperCase()}
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <p className="text-[13px] font-medium text-slate-900 line-clamp-2">
+                                                            {task.title}
+                                                        </p>
+                                                        <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
+                                                            {task._count?.comments > 0 && (
+                                                                <span className="inline-flex items-center gap-1">
+                                                                    <MessageSquare size={11} />
+                                                                    {task._count.comments}
+                                                                </span>
+                                                            )}
+                                                            {task._count?.documents > 0 && (
+                                                                <span className="inline-flex items-center gap-1">
+                                                                    <Paperclip size={11} />
+                                                                    {task._count.documents}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                {canManage ? (
+                                                    <KanbanMoveSelect
+                                                        label={`Change status for ${task.title}`}
+                                                        value={resolvedStatusKey}
+                                                        options={moveOptions}
+                                                        onChange={(nextKey) => moveTaskToStatus(task.id, nextKey)}
+                                                        disabled={updatingTaskId === task.id}
+                                                    />
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                                                        <span
+                                                            className="h-2 w-2 rounded-full shrink-0"
+                                                            style={{ backgroundColor: statusMeta.color }}
+                                                        />
+                                                        {statusMeta.label}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <span
+                                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                                >
+                                                    {task.priority || 'medium'}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize bg-slate-100 text-slate-600">
+                                                    {task.type || 'task'}
+                                                </span>
+                                            </td>
+                                            <td>{renderAssignees(task)}</td>
+                                            <td className="text-[12px] text-slate-500 whitespace-nowrap">
+                                                {formatTaskDateTime(task.updatedAt || task.createdAt) || '—'}
+                                            </td>
+                                            <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                                                <div className="inline-flex items-center justify-end gap-1.5">
+                                                    {renderReviewActions(task, statusMeta, true)}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onTaskClick(task)}
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                                                        aria-label={`Open ${task.title}`}
+                                                    >
+                                                        <Eye size={12} aria-hidden="true" />
+                                                        Open
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <MobileCardList label="Project tasks">
+                        {boardTasks.map((task) => {
+                            const statusMeta = getTaskStatusMeta(task);
+                            const resolvedStatusKey = resolveTaskColumnKey(task.status, columns);
+                            return (
+                                <MobileCard
+                                    key={task.id}
+                                    className="cursor-pointer hover:bg-slate-50/70 transition-colors"
+                                    onClick={() => onTaskClick(task)}
+                                >
+                                    <MobileCardHeader
+                                        primary={
+                                            <span className="line-clamp-2 text-[13.5px] font-semibold text-slate-900">
+                                                {task.title}
+                                            </span>
+                                        }
+                                        secondary={`#${task.id?.slice(0, 6).toUpperCase()} · ${formatTaskDateTime(task.updatedAt || task.createdAt)}`}
+                                        right={
+                                            <span
+                                                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                            >
+                                                {task.priority || 'medium'}
+                                            </span>
+                                        }
+                                    />
+                                    <MobileCardFields>
+                                        <MobileCardField
+                                            label="Status"
+                                            value={
+                                                canManage ? (
+                                                    <div onClick={(e) => e.stopPropagation()} className="mt-0.5">
+                                                        <KanbanMoveSelect
+                                                            label={`Change status for ${task.title}`}
+                                                            value={resolvedStatusKey}
+                                                            options={moveOptions}
+                                                            onChange={(nextKey) => moveTaskToStatus(task.id, nextKey)}
+                                                            disabled={updatingTaskId === task.id}
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-700">
+                                                        <span
+                                                            className="h-2 w-2 rounded-full shrink-0"
+                                                            style={{ backgroundColor: statusMeta.color }}
+                                                        />
+                                                        {statusMeta.label}
+                                                    </span>
+                                                )
+                                            }
+                                        />
+                                        <MobileCardField
+                                            label="Type"
+                                            value={<span className="capitalize">{task.type || 'task'}</span>}
+                                        />
+                                        <MobileCardField
+                                            label="Assignees"
+                                            value={renderAssignees(task)}
+                                        />
+                                        <MobileCardField
+                                            label="Activity"
+                                            value={`${task._count?.comments || 0} comments · ${task._count?.documents || 0} files`}
+                                        />
+                                    </MobileCardFields>
+                                    <MobileCardActions>
+                                        {renderReviewActions(task, statusMeta, true)}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onTaskClick(task);
+                                            }}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                                        >
+                                            <Eye size={12} aria-hidden="true" />
+                                            Open
+                                        </button>
+                                    </MobileCardActions>
+                                </MobileCard>
+                            );
+                        })}
+                    </MobileCardList>
+                </div>
+                {rejectionDialog}
+            </>
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 2) READY FOR REVIEW QUEUE CARDS VIEW (when activeTab === 'review')
+    // -----------------------------------------------------------------------
+    if (isReviewQueue) {
+        return (
+            <>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {boardTasks.map((task) => {
+                        const statusMeta = getTaskStatusMeta(task);
+                        return (
+                            <div
+                                key={task.id}
+                                onClick={() => onTaskClick(task)}
+                                className="ent-card p-4 cursor-pointer hover:border-primary-300 transition-colors flex flex-col justify-between gap-3"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                                                <span
+                                                    className="h-2 w-2 rounded-full shrink-0"
+                                                    style={{ backgroundColor: statusMeta.color }}
+                                                />
+                                                {statusMeta.label}
+                                            </span>
+                                            <span
+                                                className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                            >
+                                                {task.priority || 'medium'}
+                                            </span>
+                                        </div>
+                                        <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                                            #{task.id?.slice(0, 6).toUpperCase()}
+                                        </span>
+                                    </div>
+
+                                    <h3 className="text-[14px] font-semibold text-slate-900 line-clamp-2">
+                                        {task.title}
+                                    </h3>
+
+                                    <div className="flex items-center justify-between gap-2 text-[11.5px] text-slate-500">
+                                        <span className="inline-flex items-center gap-1">
+                                            <Clock size={12} className="text-slate-400" />
+                                            {formatTaskDateTime(task.updatedAt || task.createdAt) || 'Recently updated'}
+                                        </span>
+                                        <div className="flex items-center gap-2.5">
+                                            <span className="inline-flex items-center gap-1">
+                                                <MessageSquare size={12} className="text-slate-400" />
+                                                {task._count?.comments || 0}
+                                            </span>
+                                            <span className="inline-flex items-center gap-1">
+                                                <Paperclip size={12} className="text-slate-400" />
+                                                {task._count?.documents || 0}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2.5 pt-2.5 border-t border-slate-100">
+                                    <div className="flex items-center justify-between gap-2">
+                                        {renderAssignees(task)}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onTaskClick(task);
+                                            }}
+                                            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary-700 hover:text-primary-800"
+                                        >
+                                            <FileText size={12} />
+                                            Inspect & Comments
+                                        </button>
+                                    </div>
+                                    {renderReviewActions(task, statusMeta, true)}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+                {rejectionDialog}
+            </>
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 3) DYNAMIC WORKFLOW KANBAN BOARD VIEW
+    // -----------------------------------------------------------------------
+    return (
+        <>
+            <DragDropContext onDragEnd={onDragEnd}>
+                <div className="flex gap-4 overflow-x-auto pb-3 -mx-1 px-1">
+                    {columns.map((col) => {
+                        const colTasks = groupedByColumn[col.key] || [];
+                        return (
+                            <div
+                                key={col.key}
+                                className="flex flex-col min-w-[270px] w-[85vw] sm:w-[305px] lg:w-auto lg:flex-1 lg:min-w-[255px] bg-slate-50/80 rounded-xl border border-slate-200/80 max-h-[680px] shrink-0"
+                            >
+                                <div className="p-3.5 border-b border-slate-200/70 flex items-center justify-between gap-2 bg-white/90 rounded-t-xl">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span
+                                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                                            style={{ backgroundColor: col.color || '#64748b' }}
+                                            aria-hidden="true"
+                                        />
+                                        <span className="font-semibold text-slate-800 text-[13px] truncate">
+                                            {col.label}
+                                        </span>
+                                        {col.category === 'review' && (
+                                            <span className="shrink-0 rounded-md bg-violet-50 border border-violet-200 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+                                                Review
+                                            </span>
+                                        )}
+                                    </div>
+                                    <span className="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums shrink-0">
+                                        {colTasks.length}
+                                    </span>
+                                </div>
+
+                                <StrictModeDroppable droppableId={col.key}>
+                                    {(provided, snapshot) => (
+                                        <div
+                                            ref={provided.innerRef}
+                                            {...provided.droppableProps}
+                                            className={columnDroppableClass(snapshot.isDraggingOver)}
+                                        >
+                                            {colTasks.map((task, idx) => {
+                                                const resolvedStatusKey = resolveTaskColumnKey(task.status, columns);
+                                                return (
+                                                    <Draggable
+                                                        key={task.id}
+                                                        draggableId={task.id}
+                                                        index={idx}
+                                                        isDragDisabled={!canManage}
+                                                    >
+                                                        {(provided, snapshot) => (
+                                                            <div
+                                                                ref={provided.innerRef}
+                                                                {...provided.draggableProps}
+                                                                {...provided.dragHandleProps}
+                                                                onClick={() => onTaskClick(task)}
+                                                                className={`kanban-card p-3.5 rounded-xl bg-white border shadow-sm transition-all select-none ${
+                                                                    canManage
+                                                                        ? 'cursor-grab hover:border-primary-300'
+                                                                        : 'cursor-pointer hover:border-slate-300'
+                                                                } ${
+                                                                    snapshot.isDragging
+                                                                        ? 'is-dragging border-primary-400 shadow-lg'
+                                                                        : 'border-slate-200/80'
+                                                                }`}
+                                                            >
+                                                                <div className="flex justify-between items-start gap-2 mb-2">
+                                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                                        <span
+                                                                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                                                        >
+                                                                            {task.priority || 'medium'}
+                                                                        </span>
+                                                                        {task.type && (
+                                                                            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize bg-slate-100 text-slate-600">
+                                                                                {task.type}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+
+                                                                <h4 className="text-[13px] font-semibold text-slate-800 mb-2.5 line-clamp-2">
+                                                                    {task.title}
+                                                                </h4>
+
+                                                                {canManage && moveOptions.length > 1 && (
+                                                                    <div
+                                                                        className="mb-2.5"
+                                                                        onClick={(e) => e.stopPropagation()}
+                                                                    >
+                                                                        <KanbanMoveSelect
+                                                                            label={`Move "${task.title}" to status`}
+                                                                            value={resolvedStatusKey}
+                                                                            options={moveOptions}
+                                                                            onChange={(nextStatus) =>
+                                                                                moveTaskToStatus(task.id, nextStatus)
+                                                                            }
+                                                                            disabled={updatingTaskId === task.id}
+                                                                        />
+                                                                    </div>
+                                                                )}
+
+                                                                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <span className="font-mono shrink-0">
+                                                                            #{task.id?.slice(0, 6).toUpperCase()}
+                                                                        </span>
+                                                                        {(task.updatedAt || task.createdAt) && (
+                                                                            <span
+                                                                                className="inline-flex items-center gap-1 truncate"
+                                                                                title={formatTaskDateFull(
+                                                                                    task.updatedAt || task.createdAt
+                                                                                )}
+                                                                            >
+                                                                                <Clock size={10} className="shrink-0" />
+                                                                                {formatTaskDateTime(
+                                                                                    task.updatedAt || task.createdAt
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+
+                                                                    <div className="flex items-center gap-2 shrink-0">
+                                                                        {task._count?.comments > 0 && (
+                                                                            <span className="inline-flex items-center gap-0.5 text-slate-500">
+                                                                                <MessageSquare size={11} />
+                                                                                {task._count.comments}
+                                                                            </span>
+                                                                        )}
+                                                                        {renderAssignees(task)}
+                                                                    </div>
+                                                                </div>
+
+                                                                {renderReviewActions(task, col, false)}
+                                                            </div>
+                                                        )}
+                                                    </Draggable>
+                                                );
+                                            })}
+                                            {provided.placeholder}
+                                        </div>
+                                    )}
+                                </StrictModeDroppable>
+                            </div>
+                        );
+                    })}
+                </div>
+            </DragDropContext>
+            {rejectionDialog}
+        </>
     );
 }

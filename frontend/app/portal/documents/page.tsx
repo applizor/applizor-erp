@@ -12,7 +12,12 @@ import {
   Trash2,
   Send,
   BadgeCheck,
+  Eye,
 } from 'lucide-react';
+import {
+  PortalDocumentPreviewDialog,
+  type PortalPreviewDocument,
+} from '@/components/portal/PortalDocumentPreviewDialog';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
@@ -60,6 +65,7 @@ export default function PortalDocumentsPage() {
 
   const [actorClientId, setActorClientId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<PortalDocument[]>([]);
+  const [previewDoc, setPreviewDoc] = useState<PortalPreviewDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -382,6 +388,15 @@ export default function PortalDocumentsPage() {
                       <div className="inline-flex items-center justify-end gap-1">
                         <button
                           type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors"
+                          title="Open preview"
+                          aria-label={`Open ${doc.name}`}
+                        >
+                          <Eye size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDownload(doc)}
                           className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-primary-700 transition-colors"
                           title="Download document"
@@ -432,6 +447,15 @@ export default function PortalDocumentsPage() {
                   )}
                 </MobileCardFields>
                 <MobileCardActions>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDoc(doc)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+                    aria-label={`Open ${doc.name}`}
+                  >
+                    <Eye size={13} aria-hidden="true" />
+                    Open
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleDownload(doc)}
@@ -543,6 +567,12 @@ export default function PortalDocumentsPage() {
           </div>
         </form>
       </Dialog>
+
+      <PortalDocumentPreviewDialog
+        doc={previewDoc}
+        isOpen={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+      />
     </div>
   );
 }

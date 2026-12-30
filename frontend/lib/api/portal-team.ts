@@ -47,6 +47,30 @@ export interface ProjectClientMember {
   clientTeamMember?: Pick<ClientTeamMember, 'id' | 'name' | 'email' | 'status'>;
 }
 
+export const ROLE_PRESET_FLAGS: Record<ProjectClientMemberRole, ProjectClientMemberFlags> = {
+  manager: {
+    canManageTasks: true,
+    canReviewMilestones: true,
+    canUploadDocuments: true,
+    canComment: true,
+    canViewBudget: true,
+  },
+  member: {
+    canManageTasks: true,
+    canReviewMilestones: false,
+    canUploadDocuments: true,
+    canComment: true,
+    canViewBudget: false,
+  },
+  viewer: {
+    canManageTasks: false,
+    canReviewMilestones: false,
+    canUploadDocuments: false,
+    canComment: false,
+    canViewBudget: false,
+  },
+};
+
 /** Portal project-wise role flags (login response `user.projects[]` ka shape). */
 export interface PortalProjectRole extends ProjectClientMemberFlags {
   projectId: string;
@@ -103,7 +127,7 @@ export const getClientTeam = async (clientId: string): Promise<ClientTeamMember[
 
 export const inviteClientTeamMember = async (
   clientId: string,
-  payload: { name: string; email: string }
+  payload: { name: string; email: string; mode?: 'invite' | 'direct'; password?: string }
 ): Promise<{ message: string; member: ClientTeamMember }> => {
   const { data } = await api.post(`/clients/${clientId}/team`, payload);
   return data;
@@ -168,6 +192,8 @@ export const getMyTeam = async (): Promise<ClientTeamMember[]> => {
 export const inviteTeamMember = async (payload: {
   name: string;
   email: string;
+  mode?: 'invite' | 'direct';
+  password?: string;
 }): Promise<{ message: string; member: ClientTeamMember }> => {
   const { data } = await api.post('/portal/team', payload);
   return data;

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import PageHeader from '@/components/ui/PageHeader';
+import { useSocket } from '@/context/SocketContext';
 import {
     LayoutDashboard,
     CreditCard,
@@ -46,27 +47,56 @@ export default function PortalDashboard() {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const isMain = useIsMainClient();
+    const { socket } = useSocket();
     const [stats, setStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const fetchDashboard = useCallback(async () => {
-        setLoading(true);
-        setError(null);
+    const fetchDashboard = useCallback(async (opts?: { silent?: boolean } | unknown) => {
+        const silent = Boolean(
+            opts && typeof opts === 'object' && 'silent' in opts && (opts as { silent?: boolean }).silent,
+        );
+        if (!silent) {
+            setLoading(true);
+            setError(null);
+        }
         try {
             const res = await api.get('/portal/dashboard');
             setStats(res.data);
         } catch (err: any) {
             console.error('Failed to load portal dashboard', err);
-            setError(err?.response?.data?.error || 'Could not load dashboard summary. Please try again.');
+            if (!silent) {
+                setError(err?.response?.data?.error || 'Could not load dashboard summary. Please try again.');
+            }
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     }, []);
 
     useEffect(() => {
         void fetchDashboard();
     }, [fetchDashboard]);
+
+    useEffect(() => {
+        if (!socket) return;
+        const onLiveUpdate = () => {
+            void fetchDashboard({ silent: true });
+        };
+        socket.on('TASK_CREATED', onLiveUpdate);
+        socket.on('TASK_UPDATED', onLiveUpdate);
+        socket.on('TASK_DELETED', onLiveUpdate);
+        socket.on('COMMENT_ADDED', onLiveUpdate);
+        socket.on('MILESTONE_UPDATED', onLiveUpdate);
+        socket.on('notification', onLiveUpdate);
+        return () => {
+            socket.off('TASK_CREATED', onLiveUpdate);
+            socket.off('TASK_UPDATED', onLiveUpdate);
+            socket.off('TASK_DELETED', onLiveUpdate);
+            socket.off('COMMENT_ADDED', onLiveUpdate);
+            socket.off('MILESTONE_UPDATED', onLiveUpdate);
+            socket.off('notification', onLiveUpdate);
+        };
+    }, [socket, fetchDashboard]);
 
     if (loading) {
         return (
@@ -267,7 +297,7 @@ export default function PortalDashboard() {
                                 return activity.projectId ? (
                                     <Link
                                         key={activity.id}
-                                        href={`/portal/projects/${activity.projectId}`}
+                                        href={`/portal/projects/${activity.projectId}${activity.taskId ? `?taskId=${encodeURIComponent(activity.taskId)}` : ''}`}
                                         className={`ent-card p-4 block hover:shadow-md hover:border-slate-900/15 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20${isGlass ? ' glass-card' : ''}`}
                                     >
                                         {cardInner}

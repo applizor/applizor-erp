@@ -15,8 +15,54 @@ import { buildContentDisposition } from '../utils/http';
 import { TICKET_ATTACHMENT_DENIED_MIME_TYPES, TICKET_ATTACHMENT_EXTENSIONS } from '../utils/upload';
 import { getPlanFeatures } from '../middleware/enforcePlanLimit';
 import paymentService from '../services/payment.service';
+import { resolveApiActor, resolveWorkspaceCapabilities } from '../services/api-access.service';
 import fs from 'fs';
 import path from 'path';
+
+const INLINE_PREVIEW_MIME_TYPES = new Set([
+    'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'image/jpg',
+    'image/webp',
+    'image/gif',
+    'text/plain',
+    'text/csv',
+    'text/markdown',
+    'application/json',
+]);
+
+async function hasPortalApiWorkspaceAccess(actor: NonNullable<ClientAuthRequest['portalActor']>, projectId: string): Promise<boolean> {
+    try {
+        const apiActor = resolveApiActor({ portalActor: actor });
+        if (!apiActor) return false;
+        const caps = await resolveWorkspaceCapabilities(apiActor, projectId);
+        if (!caps.settings.clientApiEnabled) return false;
+        if (caps.canViewCollections || caps.canExecute || caps.defaultCollectionLevel || caps.defaultDocLevel) {
+            return true;
+        }
+        if (apiActor.kind === 'client_member') {
+            const [colGrant, fldGrant, docGrant] = await Promise.all([
+                prisma.apiCollectionAccess?.findFirst?.({
+                    where: { clientTeamMemberId: apiActor.memberId, collection: { projectId } },
+                    select: { id: true },
+                }),
+                prisma.apiFolderAccess?.findFirst?.({
+                    where: { clientTeamMemberId: apiActor.memberId, folder: { collection: { projectId } } },
+                    select: { id: true },
+                }),
+                prisma.apiDocAccess?.findFirst?.({
+                    where: { clientTeamMemberId: apiActor.memberId, doc: { projectId } },
+                    select: { id: true },
+                }),
+            ]);
+            return Boolean(colGrant || fldGrant || docGrant);
+        }
+        return false;
+    } catch {
+        return false;
+    }
+}
 
 const AMOUNT_TOLERANCE = 0.01;
 
@@ -384,7 +430,8 @@ export const getMyProjectById = async (req: ClientAuthRequest, res: Response) =>
         if (!project) return res.status(404).json({ error: 'Project not found' });
 
         const [decorated] = await decoratePortalProjects([project]);
-        res.json(sanitizeCompanyIn(decorated));
+        const apiWorkspaceVisible = await hasPortalApiWorkspaceAccess(actor, access.project.id);
+        res.json(sanitizeCompanyIn({ ...decorated, apiWorkspaceVisible }));
     } catch (error) {
         console.error('Get portal project error:', error);
         res.status(500).json({ error: 'Failed to fetch project' });
@@ -1602,6 +1649,10 @@ export const uploadDocument = async (req: ClientAuthRequest, res: Response) => {
             console.error('Failed to notify client of team document upload:', clientNotifError);
         }
 
+        if (verifiedProjectId) {
+            NotificationService.emitProjectUpdate(verifiedProjectId, 'PORTAL_DOCUMENT_UPDATED', { id: document.id, projectId: verifiedProjectId }, client.companyId);
+        }
+
         res.status(201).json(document);
     } catch (error) {
         console.error('Portal upload document error:', error);
@@ -1783,6 +1834,9 @@ export const getPortalProjectDocuments = async (req: ClientAuthRequest, res: Res
                 name: true,
                 type: true,
                 status: true,
+                taskId: true,
+                clientId: true,
+                clientMemberId: true,
                 createdAt: true,
                 fileSize: true,
                 filePath: true,
@@ -1835,8 +1889,10 @@ export const downloadPortalDocument = async (req: ClientAuthRequest, res: Respon
             document.mimeType && !TICKET_ATTACHMENT_DENIED_MIME_TYPES.has(document.mimeType.toLowerCase())
                 ? document.mimeType
                 : 'application/octet-stream';
+        const wantsInline = req.query.inline === '1' || req.query.inline === 'true';
+        const isSafeInlineMime = INLINE_PREVIEW_MIME_TYPES.has(safeMime.toLowerCase());
         res.setHeader('Content-Type', safeMime);
-        res.setHeader('Content-Disposition', buildContentDisposition(document.name));
+        res.setHeader('Content-Disposition', buildContentDisposition(document.name, wantsInline && isSafeInlineMime ? 'inline' : 'attachment'));
         res.setHeader('X-Content-Type-Options', 'nosniff');
 
         stream.pipe(res);
@@ -1899,6 +1955,10 @@ export const deleteDocument = async (req: ClientAuthRequest, res: Response) => {
         await prisma.document.delete({
             where: { id }
         });
+
+        if (document.projectId) {
+            NotificationService.emitProjectUpdate(document.projectId, 'PORTAL_DOCUMENT_UPDATED', { id, projectId: document.projectId, deleted: true }, actor.companyId);
+        }
 
         res.json({ message: 'Document deleted successfully' });
     } catch (error) {

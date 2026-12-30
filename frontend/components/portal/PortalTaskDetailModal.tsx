@@ -1,18 +1,20 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Paperclip, Send, Clock, CheckCircle2, User, MessageSquare, Loader2, Plus, Edit2, Check, Trash2 } from 'lucide-react';
+import { X, Paperclip, Send, Clock, CheckCircle2, User, MessageSquare, Loader2, Plus, Edit2, Check, Trash2, Eye, Download } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
 import api from '@/lib/api';
 import Portal from '@/components/ui/Portal';
 import { Dialog } from '@/components/ui/Dialog';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import CommentItem from '@/components/tasks/CommentItem';
 import { useSocket } from '@/context/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
 import { usePortalPermission } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';
+import { PortalDocumentPreviewDialog, type PortalPreviewDocument } from '@/components/portal/PortalDocumentPreviewDialog';
 
 const isPortalCommentEmpty = (html: string): boolean => {
     if (!html) return true;
@@ -63,6 +65,8 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const [editedDesc, setEditedDesc] = useState('');
     const { socket } = useSocket();
     const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
+    const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [previewAttachment, setPreviewAttachment] = useState<PortalPreviewDocument | null>(null);
     // const [isRejecting, setIsRejecting] = useState(false); // Duplicate, removed
     // const [rejectionReason, setRejectionReason] = useState(''); // Duplicate, removed
 
@@ -256,6 +260,40 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
         }
     };
 
+    const handleStatusChange = async (nextStatus: string) => {
+        if (!task || !canManageTasks || nextStatus === task.status) return;
+        setUpdatingStatus(true);
+        try {
+            const res = await api.put(`/portal/tasks/${taskId}`, { status: nextStatus });
+            setTask((prev: any) => (prev ? { ...prev, status: res.data?.status || nextStatus } : prev));
+            toast.success('Status updated');
+            fetchHistory();
+            onUpdate();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to update status');
+        } finally {
+            setUpdatingStatus(false);
+        }
+    };
+
+    const handleDownloadAttachment = async (doc: any) => {
+        try {
+            const res = await api.get(`/portal/documents/${doc.id}/download`, {
+                responseType: 'blob'
+            });
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', doc.name);
+            document.body.appendChild(link);
+            link.click();
+            link.parentNode?.removeChild(link);
+            setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+        } catch {
+            toast.error('Failed to download file');
+        }
+    };
+
     const fetchTaskDetails = async () => {
         try {
             const res = await api.get(`/portal/tasks/${taskId}`);
@@ -340,16 +378,32 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                             {/* Header */}
                             <div className="mb-6">
                                 <div className="flex flex-wrap items-center gap-2 mb-3">
-                                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border ${isDoneStage ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                        isInProgressStage ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                                            isReviewStage ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                                'bg-slate-50 text-slate-600 border-slate-200'
-                                        }`}>
-                                        {currentStatusMeta?.color && (
-                                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: currentStatusMeta.color }} aria-hidden="true" />
-                                        )}
-                                        {statusBadgeLabel}
-                                    </span>
+                                    {canManageTasks && projectStatuses.length > 0 ? (
+                                        <div className="w-44">
+                                            <CustomSelect
+                                                searchable={false}
+                                                disabled={updatingStatus}
+                                                ariaLabel="Task workflow status"
+                                                value={task?.status || ''}
+                                                onChange={handleStatusChange}
+                                                options={projectStatuses.map((s) => ({
+                                                    label: s.label,
+                                                    value: s.key,
+                                                }))}
+                                            />
+                                        </div>
+                                    ) : (
+                                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border ${isDoneStage ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                            isInProgressStage ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                                                isReviewStage ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                                    'bg-slate-50 text-slate-600 border-slate-200'
+                                            }`}>
+                                            {currentStatusMeta?.color && (
+                                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: currentStatusMeta.color }} aria-hidden="true" />
+                                            )}
+                                            {statusBadgeLabel}
+                                        </span>
+                                    )}
                                     <span className={`px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${task?.priority === 'urgent' ? 'bg-rose-50 text-rose-700 border-rose-200' :
                                         task?.priority === 'high' ? 'bg-orange-50 text-orange-700 border-orange-200' :
                                             'bg-slate-50 text-slate-600 border-slate-200'
@@ -404,6 +458,19 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                         <div className="flex items-center gap-1.5 bg-white/80 px-2 py-0.5 rounded-[6px] border border-slate-900/[0.08]">
                                             <User size={12} className="text-slate-400" />
                                             <span className="font-medium text-slate-700">Assigned to {task.assignee.firstName}</span>
+                                        </div>
+                                    )}
+                                    {Array.isArray(task?.clientAssignees) && task.clientAssignees.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {task.clientAssignees.map((ca: any) => (
+                                                <span
+                                                    key={ca.clientTeamMemberId}
+                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[11px] font-medium"
+                                                >
+                                                    <User size={11} aria-hidden="true" />
+                                                    {ca.clientTeamMember?.name || 'Client Member'}
+                                                </span>
+                                            ))}
                                         </div>
                                     )}
                                 </div>
@@ -484,27 +551,12 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                         <p className="text-xs text-slate-400">No attachments yet.</p>
                                     )}
                                     {(task?.documents || []).map((doc: any) => (
-                                        <div key={doc.id} className="relative group/doc">
+                                        <div key={doc.id} className="relative group/doc flex items-center gap-1 bg-white/80 border border-slate-900/[0.08] rounded-xl px-2.5 py-2 hover:border-slate-300 transition-colors max-w-full">
                                             <button
                                                 type="button"
-                                                onClick={async () => {
-                                                    try {
-                                                        const res = await api.get(`/portal/documents/${doc.id}/download`, {
-                                                            responseType: 'blob'
-                                                        });
-                                                        const url = window.URL.createObjectURL(new Blob([res.data]));
-                                                        const link = document.createElement('a');
-                                                        link.href = url;
-                                                        link.setAttribute('download', doc.name);
-                                                        document.body.appendChild(link);
-                                                        link.click();
-                                                        link.parentNode?.removeChild(link);
-                                                        window.URL.revokeObjectURL(url);
-                                                    } catch {
-                                                        toast.error('Failed to download file');
-                                                    }
-                                                }}
-                                                className="flex items-center gap-2.5 px-3 py-2 bg-white/75 border border-slate-900/[0.08] rounded-xl hover:border-slate-300 transition-all min-w-[180px] max-w-full text-left"
+                                                onClick={() => setPreviewAttachment(doc)}
+                                                className="flex items-center gap-2.5 min-w-[140px] max-w-[240px] text-left"
+                                                title={`Open ${doc.name}`}
                                             >
                                                 <div className="w-8 h-8 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center text-slate-500 shrink-0">
                                                     <Paperclip size={14} />
@@ -514,6 +566,24 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                     <p className="text-[11px] text-slate-400">{Math.round((doc.fileSize || 0) / 1024)} KB</p>
                                                 </div>
                                             </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPreviewAttachment(doc)}
+                                                aria-label={`Open ${doc.name}`}
+                                                title="Open preview"
+                                                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
+                                            >
+                                                <Eye size={13} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDownloadAttachment(doc)}
+                                                aria-label={`Download ${doc.name}`}
+                                                title="Download"
+                                                className="p-1.5 rounded-lg text-slate-500 hover:text-primary-700 hover:bg-slate-100 transition-colors shrink-0"
+                                            >
+                                                <Download size={13} />
+                                            </button>
                                             {isTodoEditable && canManageTasks && (
                                                 <button
                                                     type="button"
@@ -522,7 +592,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                         handleDeleteAttachment(doc.id);
                                                     }}
                                                     aria-label={`Delete ${doc.name}`}
-                                                    className="absolute -top-2 -right-2 w-6 h-6 bg-[#fdecec] text-[#be123c] border border-white rounded-md flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/doc:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
+                                                    className="absolute -top-2 -right-2 w-6 h-6 bg-[#fdecec] text-[#be123c] border border-white rounded-md flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/doc:opacity-100 hover:bg-rose-100 transition-opacity shadow-sm z-10"
                                                 >
                                                     <Trash2 size={12} />
                                                 </button>
@@ -719,6 +789,11 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
                 </div>
             </Dialog>
+            <PortalDocumentPreviewDialog
+                doc={previewAttachment}
+                isOpen={Boolean(previewAttachment)}
+                onClose={() => setPreviewAttachment(null)}
+            />
         </Portal>
     );
 }

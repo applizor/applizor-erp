@@ -89,10 +89,11 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const [workflowStatuses, setWorkflowStatuses] = useState<ProjectStatusRecord[]>([]);
     const [workflowLoading, setWorkflowLoading] = useState(true);
     const [workflowError, setWorkflowError] = useState('');
-    const [newStatus, setNewStatus] = useState<{ name: string; category: ProjectStatusCategory; color: string }>({
+    const [newStatus, setNewStatus] = useState<{ name: string; category: ProjectStatusCategory; color: string; portalVisible: boolean }>({
         name: '',
         category: 'todo',
         color: '#64748b',
+        portalVisible: true,
     });
     const [newStatusErrors, setNewStatusErrors] = useState<{ name?: string; color?: string; general?: string }>({});
     const [creatingStatus, setCreatingStatus] = useState(false);
@@ -302,9 +303,10 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                 name,
                 category: newStatus.category,
                 color: newStatus.color.trim(),
+                portalVisible: newStatus.portalVisible,
             });
             setWorkflowStatuses((prev) => sortStatuses([...prev, created]));
-            setNewStatus({ name: '', category: 'todo', color: '#64748b' });
+            setNewStatus({ name: '', category: 'todo', color: '#64748b', portalVisible: true });
             void queryClient.invalidateQueries({ queryKey: ['project-statuses', params.id] });
             void queryClient.invalidateQueries({ queryKey: ['project', params.id] });
             toast.success('Workflow status added');
@@ -312,6 +314,31 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             setNewStatusErrors({ general: apiErrorMessage(error, 'Failed to create status') });
         } finally {
             setCreatingStatus(false);
+        }
+    };
+
+    const handleTogglePortalVisible = async (status: ProjectStatusRecord) => {
+        if (!canEditSettings || savingStatusId === status.id) return;
+        setSavingStatusId(status.id);
+        setEditStatusError('');
+        try {
+            const updated = await projectStatusesApi.update(status.id, {
+                portalVisible: !status.portalVisible,
+            });
+            setWorkflowStatuses((prev) =>
+                sortStatuses(prev.map((row) => (row.id === status.id ? updated : row)))
+            );
+            void queryClient.invalidateQueries({ queryKey: ['project-statuses', params.id] });
+            void queryClient.invalidateQueries({ queryKey: ['project', params.id] });
+            toast.success(
+                updated.portalVisible
+                    ? `"${updated.name}" is now visible in Client Portal`
+                    : `"${updated.name}" hidden from Client Portal`
+            );
+        } catch (error) {
+            toast.error(apiErrorMessage(error, 'Failed to toggle portal visibility'));
+        } finally {
+            setSavingStatusId(null);
         }
     };
 
@@ -1145,6 +1172,21 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                 </button>
                             </div>
                         </div>
+                        <div className="mt-3 pt-3 border-t border-slate-900/[0.06] flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={newStatus.portalVisible}
+                                    onChange={(e) => setNewStatus((prev) => ({ ...prev, portalVisible: e.target.checked }))}
+                                    disabled={!canEditSettings || creatingStatus}
+                                    className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                                />
+                                Visible in Client Portal
+                            </label>
+                            <span className="text-[11px] text-slate-500">
+                                Portal-visible statuses become columns &amp; status filters on the client project board (Review-category stages populate Ready for Review).
+                            </span>
+                        </div>
                         {newStatusErrors.general && (
                             <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
                                 {newStatusErrors.general}
@@ -1288,14 +1330,32 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                 />
                                                                 Visible
                                                             </label>
-                                                        ) : status.portalVisible ? (
-                                                            <span className="ent-badge ent-badge-success inline-flex items-center gap-1">
-                                                                <Eye size={10} aria-hidden="true" /> Portal
-                                                            </span>
                                                         ) : (
-                                                            <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
-                                                                <EyeOff size={10} aria-hidden="true" /> Hidden
-                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void handleTogglePortalVisible(status)}
+                                                                disabled={!canEditSettings || savingStatusId === status.id}
+                                                                title={
+                                                                    canEditSettings
+                                                                        ? status.portalVisible
+                                                                            ? 'Click to hide from Client Portal'
+                                                                            : 'Click to show in Client Portal'
+                                                                        : undefined
+                                                                }
+                                                                className={`ent-badge inline-flex items-center gap-1 transition-opacity ${
+                                                                    status.portalVisible ? 'ent-badge-success' : 'ent-badge-neutral'
+                                                                } ${canEditSettings ? 'cursor-pointer hover:opacity-80' : 'cursor-default'} disabled:opacity-50`}
+                                                            >
+                                                                {status.portalVisible ? (
+                                                                    <>
+                                                                        <Eye size={10} aria-hidden="true" /> Portal
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <EyeOff size={10} aria-hidden="true" /> Hidden
+                                                                    </>
+                                                                )}
+                                                            </button>
                                                         )}
                                                     </td>
                                                     <td>
@@ -1413,15 +1473,24 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                         <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: status.color }} aria-hidden="true" />
                                                         {status.color}
                                                     </span>
-                                                    {status.portalVisible ? (
-                                                        <span className="ent-badge ent-badge-success inline-flex items-center gap-1">
-                                                            <Eye size={10} aria-hidden="true" /> Portal
-                                                        </span>
-                                                    ) : (
-                                                        <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
-                                                            <EyeOff size={10} aria-hidden="true" /> Hidden
-                                                        </span>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleTogglePortalVisible(status)}
+                                                        disabled={!canEditSettings || savingStatusId === status.id}
+                                                        className={`ent-badge inline-flex items-center gap-1 transition-opacity ${
+                                                            status.portalVisible ? 'ent-badge-success' : 'ent-badge-neutral'
+                                                        } ${canEditSettings ? 'cursor-pointer hover:opacity-80' : 'cursor-default'} disabled:opacity-50`}
+                                                    >
+                                                        {status.portalVisible ? (
+                                                            <>
+                                                                <Eye size={10} aria-hidden="true" /> Portal
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <EyeOff size={10} aria-hidden="true" /> Hidden
+                                                            </>
+                                                        )}
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -1666,7 +1735,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         API access
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                        Share API collections, folders, and docs with company users and client team members
+                        Configure Client Portal API visibility (main client defaults &amp; member grants) and internal collection/folder/doc permissions
                     </p>
                 </div>
                 <div className="p-5 sm:p-6">

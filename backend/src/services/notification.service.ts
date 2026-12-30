@@ -140,7 +140,16 @@ export class NotificationService {
             // Portal project room ONLY receives strictly portal-safe events (never notes, sprints,
             // staff member mutations, internal comments/deletes, or internal-only tasks).
             const isPortalAllowedEvent = (() => {
-                if (event === 'MILESTONE_CREATED' || event === 'MILESTONE_UPDATED' || event === 'MILESTONE_DELETED') return true;
+                if (
+                    event === 'MILESTONE_CREATED' ||
+                    event === 'MILESTONE_UPDATED' ||
+                    event === 'MILESTONE_DELETED' ||
+                    event === 'PROJECT_STATUSES_UPDATED' ||
+                    event === 'PORTAL_DOCUMENT_UPDATED' ||
+                    (event === 'API_WORKSPACE_UPDATED' && ['settings', 'permissions', 'access'].includes(data?.entity))
+                ) {
+                    return true;
+                }
                 if (event === 'TASK_CREATED' || event === 'TASK_UPDATED' || event === 'TASK_DELETED') {
                     return isTaskVisibleToPortal(data?.task || data || {});
                 }

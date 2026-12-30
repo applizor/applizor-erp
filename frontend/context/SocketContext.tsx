@@ -40,7 +40,11 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         const syncToken = () => setToken(localStorage.getItem('token'));
         syncToken();
         window.addEventListener('storage', syncToken);
-        return () => window.removeEventListener('storage', syncToken);
+        window.addEventListener('portal-session-updated', syncToken);
+        return () => {
+            window.removeEventListener('storage', syncToken);
+            window.removeEventListener('portal-session-updated', syncToken);
+        };
     }, [user]);
 
     const playPing = () => {
@@ -86,11 +90,14 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
             // Portal actor: main client ya client team member (login response fields).
             const portalUser = user as User & PortalSocketFields;
-            const isPortalActor = portalUser.type === 'client' || portalUser.type === 'client_member';
+            const isPortalActor =
+                portalUser.type === 'client' ||
+                portalUser.type === 'client_member' ||
+                (typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client');
 
             // Join rooms
             newSocket.emit('join-user', user.id);
-            if (user.companyId) {
+            if (!isPortalActor && user.companyId) {
                 newSocket.emit('join-company', user.companyId);
             }
 
@@ -98,11 +105,15 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             // (backend `client:{id}` / `client_member:{id}`, self-only joins).
             if (isPortalActor) {
                 if (portalUser.type === 'client_member') {
-                    if (portalUser.memberId) {
-                        newSocket.emit('join-client-member', portalUser.memberId);
+                    const mId = portalUser.memberId || portalUser.id;
+                    if (mId) {
+                        newSocket.emit('join-client-member', mId);
                     }
-                } else if (portalUser.clientId) {
-                    newSocket.emit('join-client', portalUser.clientId);
+                } else {
+                    const cId = portalUser.clientId || portalUser.id;
+                    if (cId) {
+                        newSocket.emit('join-client', cId);
+                    }
                 }
             }
         });
@@ -117,7 +128,14 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             // Portal ke toasts PortalNotificationCenter khud dikhata hai
             // (staff provider se alag) — warna portal user ko duplicate toast milta.
             const portalUser = user as User & PortalSocketFields;
-            if (portalUser.type === 'client' || portalUser.type === 'client_member') return;
+            if (
+                portalUser.type === 'client' ||
+                portalUser.type === 'client_member' ||
+                (typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client')
+            ) {
+                playPing();
+                return;
+            }
             playPing();
             toast.notification(`${notification.title}: ${notification.message}`);
         });

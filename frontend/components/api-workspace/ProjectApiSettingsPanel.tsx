@@ -498,12 +498,22 @@ export function ProjectApiSettingsPanel({
                                             type="checkbox"
                                             disabled={!effectiveCanEdit}
                                             checked={Boolean(settingsDraft.clientApiEnabled)}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
+                                                const enabled = e.target.checked;
+                                                if (!settingsDraft) return;
                                                 setSettingsDraft({
                                                     ...settingsDraft,
-                                                    clientApiEnabled: e.target.checked,
-                                                })
-                                            }
+                                                    clientApiEnabled: enabled,
+                                                    ...(enabled &&
+                                                    (settingsDraft.clientDefaultCollectionLevel ?? 'none') === 'none' &&
+                                                    (settingsDraft.clientDefaultDocLevel ?? 'none') === 'none'
+                                                        ? {
+                                                            clientDefaultCollectionLevel: 'execute',
+                                                            clientDefaultDocLevel: 'view',
+                                                        }
+                                                        : {}),
+                                                });
+                                            }}
                                             className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                                         />
                                         <span>Enable Client Portal API</span>
@@ -522,6 +532,9 @@ export function ProjectApiSettingsPanel({
                                     <div className="text-xs font-medium text-slate-700">
                                         Main Client (Default)
                                     </div>
+                                    <p className="text-[11px] text-slate-500">
+                                        Controls whether the Main Client sees the API Workspace tab and collections. Choose at least &ldquo;Execute&rdquo; or &ldquo;View&rdquo; below to grant access.
+                                    </p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div className="space-y-1">
                                             <span className="text-xs font-medium text-slate-600 block">Collections default</span>
