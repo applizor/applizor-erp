@@ -45,6 +45,9 @@ interface MicrosoftIntegration {
   connected: boolean;
   scopes: string[];
   connectedAt?: string;
+  appSource?: 'custom' | 'platform' | 'none';
+  clientId?: string;
+  connectedTenantId?: string;
   appOnlyEnabled?: boolean;
   captureSsoTokens?: boolean;
   defaultSharePointSiteId?: string;
@@ -85,6 +88,7 @@ const SCOPE_LABELS: Record<string, string> = {
   'Directory.Read.All': 'Directory',
   'Mail.Read': 'Mail',
   'Mail.Send': 'Mail',
+  openid: 'Tenant Identity',
   offline_access: 'Offline access',
 };
 
@@ -445,16 +449,23 @@ export default function IntegrationsSettingsPage() {
               {setupGuideOpen && (
                 <div className="px-4 pb-4 pt-2 border-t border-slate-900/[0.06] space-y-4">
                   {/* Step 1: Credentials note */}
-                  <div className="rounded-lg bg-slate-50/80 border border-slate-900/[0.06] px-3.5 py-2.5 text-[11.5px] text-slate-700 leading-relaxed">
-                    <strong className="text-slate-900">Step 1 — Azure App Credentials:</strong> Add your Azure App{' '}
-                    <code className="font-mono text-[11px]">Client ID</code>,{' '}
-                    <code className="font-mono text-[11px]">Client Secret</code>, and specific{' '}
-                    <code className="font-mono text-[11px]">Directory (Tenant) ID</code> (required instead of{' '}
-                    <code className="font-mono text-[11px]">common</code> for App-Only auto-detect) in{' '}
-                    <Link href="/settings/company" className="font-semibold text-[#0f172a] underline underline-offset-2 hover:text-sky-700">
-                      Settings → Company Settings → Microsoft SSO
-                    </Link>
-                    .
+                  <div className="rounded-lg bg-slate-50/80 border border-slate-900/[0.06] px-3.5 py-2.5 text-[11.5px] text-slate-700 leading-relaxed space-y-1">
+                    <p>
+                      <strong className="text-slate-900">Step 1 — Azure App Mode:</strong>{' '}
+                      {microsoft.appSource === 'platform' ? (
+                        <>
+                          Currently using the <strong>Platform Multi-Tenant App</strong>. You do not need to create an Azure App manually — just click <strong>Connect Microsoft 365</strong> (which auto-captures your verified Tenant ID) and <strong>Grant Org Admin Consent</strong>.
+                        </>
+                      ) : (
+                        <>
+                          For <strong>Zero-Setup SaaS</strong>, deploy one Multi-Tenant Master Azure App in server env (<code className="font-mono text-[11px]">MICROSOFT_CLIENT_ID</code> / <code className="font-mono text-[11px]">MICROSOFT_CLIENT_SECRET</code>, <code className="font-mono text-[11px]">MICROSOFT_TENANT_ID=common</code>) so every tenant only clicks Allow in OAuth. Or configure a custom app in{' '}
+                          <Link href="/settings/company" className="font-semibold text-[#0f172a] underline underline-offset-2 hover:text-sky-700">
+                            Settings → Company Settings → Microsoft SSO
+                          </Link>
+                          .
+                        </>
+                      )}
+                    </p>
                   </div>
 
                   {/* Step 2: All 4 Web Redirect URIs */}
@@ -584,6 +595,53 @@ export default function IntegrationsSettingsPage() {
                     </div>
                   </div>
 
+                  {/* Step 3C: 1-Command Auto-Setup via Azure Cloud Shell */}
+                  <div className="rounded-xl border border-slate-900/[0.08] bg-slate-50/80 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[12px] font-semibold text-[#0f172a] block">
+                          1-Command Auto-Provision All Permissions (Azure Cloud Shell — Zero Portal Clicking)
+                        </span>
+                        <span className="text-[11px] text-[#64748b]">
+                          Open{' '}
+                          <a
+                            href="https://shell.azure.com"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-sky-700 underline underline-offset-2"
+                          >
+                            shell.azure.com (Bash)
+                          </a>{' '}
+                          and paste once to add every Application &amp; Delegated permission and grant admin consent automatically.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const appId = microsoft.clientId || '<YOUR_AZURE_CLIENT_ID>';
+                          const script = [
+                            `APP_ID="${appId}"`,
+                            'GRAPH_SP=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 --output json)',
+                            'for R in User.Read.All Files.ReadWrite.All Sites.ReadWrite.All Calendars.ReadWrite Mail.Send Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All; do',
+                            '  RID=$(echo "$GRAPH_SP" | jq -r --arg r "$R" \'.appRoles[] | select(.value==$r) | .id\' | head -n1)',
+                            '  [ -n "$RID" ] && az ad app permission add --id "$APP_ID" --api 00000003-0000-0000-c000-000000000000 --api-permissions "${RID}=Role"',
+                            'done',
+                            'for S in User.Read User.Read.All Files.ReadWrite.All Sites.ReadWrite.All Calendars.ReadWrite Mail.Read Mail.Send Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All ChannelMessage.Send Chat.Read; do',
+                            '  SID=$(echo "$GRAPH_SP" | jq -r --arg s "$S" \'.oauth2PermissionScopes[] | select(.value==$s) | .id\' | head -n1)',
+                            '  [ -n "$SID" ] && az ad app permission add --id "$APP_ID" --api 00000003-0000-0000-c000-000000000000 --api-permissions "${SID}=Scope"',
+                            'done',
+                            'az ad app permission admin-consent --id "$APP_ID"',
+                          ].join('\n');
+                          handleCopy('Azure CLI auto-setup script', script);
+                        }}
+                        className="btn-secondary !py-1 !px-2.5 text-[11px] gap-1 shrink-0"
+                      >
+                        <Copy size={11} aria-hidden="true" />
+                        Copy auto-setup script
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Step 4: Consent & Reconnect */}
                   <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/70 px-3.5 py-2.5 text-[11.5px] text-emerald-900 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div>
@@ -618,6 +676,14 @@ export default function IntegrationsSettingsPage() {
                   <span className="text-[12.5px] font-semibold text-[#0f172a]">
                     Connected
                   </span>
+                  {microsoft.appSource === 'platform' && (
+                    <span className="ent-badge ent-badge-success text-[10.5px]">Platform Multi-Tenant App</span>
+                  )}
+                  {microsoft.connectedTenantId && (
+                    <span className="ent-badge ent-badge-neutral font-mono text-[10.5px]">
+                      Tenant: {microsoft.connectedTenantId}
+                    </span>
+                  )}
                   {microsoft.connectedAt && (
                     <span className="text-[11.5px] text-[#64748b]">
                       since{' '}

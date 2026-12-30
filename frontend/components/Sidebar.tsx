@@ -375,7 +375,7 @@ export default function Sidebar() {
                         : isCollapsed && isHovered
                             ? 'bg-white/[0.97] border-r border-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22),1px_0_0_rgba(15,23,42,0.06)] text-[#475569]'
                             : 'bg-white/[0.58] border-r border-white/85 shadow-[1px_0_0_rgba(15,23,42,0.05)] text-[#475569]'}
-                    ${isMobileMenuOpen ? 'translate-x-0 bg-white/[0.97]' : '-translate-x-full'}
+                    ${isMobileMenuOpen ? `translate-x-0 ${isDarkGlass ? 'bg-[#0b1324]/[0.98]' : 'bg-white/[0.97]'}` : '-translate-x-full'}
                     md:translate-x-0
                     ${isExpanded ? 'w-[244px] px-2.5 pt-3 pb-2.5 gap-2.5' : 'w-[60px] px-2 pt-3 pb-2.5 gap-2.5 items-center'}
                 `}

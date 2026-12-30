@@ -1273,6 +1273,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             where: { id },
             select: {
                 status: true,
+                visibility: true,
+                createdClientId: true,
                 assignedToId: true,
                 createdById: true,
                 projectId: true,
@@ -1485,6 +1487,16 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         if (task.projectId) {
             NotificationService.emitProjectUpdate(task.projectId, 'TASK_UPDATED', task, req.user!.companyId);
+
+            // If visibility switched from client-visible back to internal, tell Client Portal
+            // room alone to drop it without touching staff boards or leaking payload details.
+            if (oldTask && isTaskVisibleToPortal(oldTask) && !isTaskVisibleToPortal(task)) {
+                NotificationService.emitPortalProjectUpdate(
+                    task.projectId,
+                    'TASK_DELETED',
+                    { id: task.id, projectId: task.projectId }
+                );
+            }
 
             if (isTaskVisibleToPortal(task)) {
                 if (hasClientAssigneeIds && clientAssigneeList && oldTask) {

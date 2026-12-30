@@ -330,7 +330,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                 className={`
                     fixed inset-y-0 left-0 w-[244px] max-w-[85vw] z-40 flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
                     md:translate-x-0
-                    ${isSidebarOpen ? 'translate-x-0 shadow-2xl bg-white/[0.96]' : '-translate-x-full'}
+                    ${isSidebarOpen ? `translate-x-0 shadow-2xl ${isDarkGlass ? 'bg-[#0b1324]/[0.98]' : 'bg-white/[0.96]'}` : '-translate-x-full'}
                     ${isGlass
                         ? `glass-sidebar border-r ${isDarkGlass ? 'border-white/10' : 'border-white/75'}`
                         : 'md:bg-white/[0.58] border-r border-white/75 text-[#334155]'}

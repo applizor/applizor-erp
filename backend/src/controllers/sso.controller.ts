@@ -18,6 +18,7 @@ import {
     MISSING_ENCRYPTION_KEY_MESSAGE,
 } from '../utils/backend-url';
 import {
+    extractVerifiedMicrosoftTenantId,
     invalidateAppOnlyTokenCache,
     MICROSOFT_USER_GRAPH_SCOPES,
     normalizeShortGraphScopes,
@@ -721,9 +722,31 @@ export const handleMicrosoftCallback = async (req: Request, res: Response) => {
             data: { lastLogin: new Date() }
         });
 
+        // Auto-capture verified Microsoft Entra Tenant ID (tid) for multi-tenant SaaS App-Only setup
+        const msConfig = ((user.company?.integrationsConfig as any)?.microsoft || {}) as Record<string, any>;
+        const verifiedTid = extractVerifiedMicrosoftTenantId(tokenResponse?.data?.id_token, accessToken);
+        if (verifiedTid && !msConfig.connectedTenantId && user.companyId) {
+            try {
+                const existingInt = ((user.company?.integrationsConfig as any) || {}) as Record<string, any>;
+                await prisma.company.update({
+                    where: { id: user.companyId },
+                    data: {
+                        integrationsConfig: {
+                            ...existingInt,
+                            microsoft: {
+                                ...msConfig,
+                                connectedTenantId: verifiedTid,
+                            },
+                        },
+                    },
+                });
+            } catch {
+                // Non-fatal: tenant capture can also complete via Settings -> Integrations Connect
+            }
+        }
+
         // Optional SSO token auto-link: if tenant enabled captureSsoTokens and Microsoft
         // returned a refresh token, store encrypted personal connection silently.
-        const msConfig = ((user.company?.integrationsConfig as any)?.microsoft || {}) as Record<string, any>;
         const ssoRefreshToken = tokenResponse?.data?.refresh_token;
         if (msConfig.captureSsoTokens && typeof ssoRefreshToken === 'string' && ssoRefreshToken && user.companyId) {
             try {

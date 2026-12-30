@@ -113,11 +113,11 @@ export const getMyConnectUrl = async (req: AuthRequest, res: Response) => {
 
         const company = await prisma.company.findUnique({
             where: { id: companyId },
-            select: { ssoConfig: true },
+            select: { ssoConfig: true, integrationsConfig: true },
         });
         if (!company) return res.status(404).json({ error: 'Company not found' });
 
-        const { clientId, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig);
+        const { clientId, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!clientId) {
             return res.status(400).json({
                 error: 'Microsoft OAuth app is not configured for this company. Ask an admin to configure Microsoft Client ID.',
@@ -188,14 +188,14 @@ export const handleMyCallback = async (req: Request, res: Response) => {
     try {
         const [user, company] = await Promise.all([
             prisma.user.findUnique({ where: { id: userId }, select: { id: true, companyId: true, email: true } }),
-            prisma.company.findUnique({ where: { id: companyId }, select: { ssoConfig: true } }),
+            prisma.company.findUnique({ where: { id: companyId }, select: { ssoConfig: true, integrationsConfig: true } }),
         ]);
 
         if (!user || user.companyId !== companyId || !company) {
             return res.status(404).send(renderUserErrorPage('User or company record not found.'));
         }
 
-        const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig);
+        const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!clientId) {
             return res.status(500).send(renderUserErrorPage('Microsoft Client ID is not configured for this company.'));
         }

@@ -18,6 +18,8 @@ import {
     InlineAssigneeMenu,
     extractTaskAssignees,
     type TaskRowAssignee,
+    type TaskRowClientAssignee,
+    type TaskRowClientMemberOption,
     type TaskRowMemberOption,
 } from '@/components/tasks/TaskRowControls';
 
@@ -130,8 +132,15 @@ interface KanbanTaskCardBodyProps {
     onMove?: (taskId: string, status: string) => void;
     members?: TaskRowMemberOption[];
     loadMembers?: () => Promise<TaskRowMemberOption[]>;
+    clientMembers?: TaskRowClientMemberOption[];
+    loadClientMembers?: () => Promise<TaskRowClientMemberOption[]>;
     canAssign?: boolean;
     onAssigneeChange?: (taskId: string, nextIds: string[], nextAssignees: TaskRowAssignee[]) => void;
+    onClientAssigneeChange?: (
+        taskId: string,
+        nextClientIds: string[],
+        nextClientAssignees: TaskRowClientAssignee[]
+    ) => void;
     isClone?: boolean;
 }
 
@@ -147,8 +156,11 @@ export function KanbanTaskCardBody({
     onMove,
     members = [],
     loadMembers,
+    clientMembers = [],
+    loadClientMembers,
     canAssign = false,
     onAssigneeChange,
+    onClientAssigneeChange,
     isClone = false,
 }: KanbanTaskCardBodyProps) {
     const staffAssignees = extractTaskAssignees(task);
@@ -282,10 +294,16 @@ export function KanbanTaskCardBody({
                                 assignees={staffAssignees}
                                 members={members}
                                 loadMembers={loadMembers}
+                                clientAssignees={task.clientAssignees}
+                                clientMembers={clientMembers}
+                                loadClientMembers={loadClientMembers}
                                 taskTitle={task.title}
                                 compact
                                 disabled={!canAssign}
                                 onChange={(nextIds, nextAssignees) => onAssigneeChange(task.id, nextIds, nextAssignees)}
+                                onClientAssigneesChange={(nextClientIds, nextClientAssignees) =>
+                                    onClientAssigneeChange?.(task.id, nextClientIds, nextClientAssignees)
+                                }
                             />
                         ) : (
                             <>
@@ -303,20 +321,20 @@ export function KanbanTaskCardBody({
                                         <Users size={12} />
                                     </div>
                                 )}
+                                {task.clientAssignees?.map((ca) => {
+                                    const name = ca.clientTeamMember?.name || 'Client member';
+                                    return (
+                                        <div
+                                            key={ca.clientTeamMemberId}
+                                            title={`Client: ${name}`}
+                                            className="w-6 h-6 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center text-[10px] font-medium border-2 border-white uppercase"
+                                        >
+                                            {clientInitials(name)}
+                                        </div>
+                                    );
+                                })}
                             </>
                         )}
-                        {task.clientAssignees?.map((ca) => {
-                            const name = ca.clientTeamMember?.name || 'Client member';
-                            return (
-                                <div
-                                    key={ca.clientTeamMemberId}
-                                    title={`Client: ${name}`}
-                                    className="w-6 h-6 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center text-[10px] font-medium border-2 border-white uppercase"
-                                >
-                                    {clientInitials(name)}
-                                </div>
-                            );
-                        })}
                     </div>
 
                     {!isClone && (
@@ -354,8 +372,15 @@ interface KanbanTaskCardProps {
     onMove?: (taskId: string, status: string) => void;
     members?: TaskRowMemberOption[];
     loadMembers?: () => Promise<TaskRowMemberOption[]>;
+    clientMembers?: TaskRowClientMemberOption[];
+    loadClientMembers?: () => Promise<TaskRowClientMemberOption[]>;
     canAssign?: boolean;
     onAssigneeChange?: (taskId: string, nextIds: string[], nextAssignees: TaskRowAssignee[]) => void;
+    onClientAssigneeChange?: (
+        taskId: string,
+        nextClientIds: string[],
+        nextClientAssignees: TaskRowClientAssignee[]
+    ) => void;
 }
 
 /**
@@ -377,8 +402,11 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
     onMove,
     members,
     loadMembers,
+    clientMembers,
+    loadClientMembers,
     canAssign = false,
     onAssigneeChange,
+    onClientAssigneeChange,
 }: KanbanTaskCardProps) {
     const dragMovedRef = useRef(false);
 
@@ -414,8 +442,11 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
                             onMove={onMove}
                             members={members}
                             loadMembers={loadMembers}
+                            clientMembers={clientMembers}
+                            loadClientMembers={loadClientMembers}
                             canAssign={canAssign}
                             onAssigneeChange={onAssigneeChange}
+                            onClientAssigneeChange={onClientAssigneeChange}
                         />
                     </div>
                 );

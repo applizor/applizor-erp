@@ -34,6 +34,23 @@ export interface TaskRowAssignee {
     lastName: string;
 }
 
+export interface TaskRowClientMemberOption {
+    id: string;
+    name: string;
+    email?: string;
+}
+
+export interface TaskRowClientAssignee {
+    clientTeamMemberId: string;
+    clientTeamMember?: { id: string; name: string; email?: string } | null;
+}
+
+function getClientInitials(name?: string | null): string {
+    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    return parts.slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+}
+
 export const LEGACY_TASK_STATUS_OPTIONS: TaskRowStatusOption[] = [
     { value: 'todo', label: 'To Do', color: '#94a3b8' },
     { value: 'in-progress', label: 'In Progress', color: '#3b82f6' },
@@ -407,27 +424,44 @@ export function InlineAssigneeMenu({
     assignees,
     members,
     loadMembers,
+    clientAssignees = [],
+    clientMembers = [],
+    loadClientMembers,
     taskTitle,
     compact = false,
     disabled = false,
     onChange,
+    onClientAssigneesChange,
 }: {
     assignees: TaskRowAssignee[];
     members: TaskRowMemberOption[];
     loadMembers?: () => Promise<TaskRowMemberOption[]>;
+    clientAssignees?: TaskRowClientAssignee[];
+    clientMembers?: TaskRowClientMemberOption[];
+    loadClientMembers?: () => Promise<TaskRowClientMemberOption[]>;
     taskTitle: string;
     compact?: boolean;
     disabled?: boolean;
     onChange: (nextIds: string[], nextAssignees: TaskRowAssignee[]) => void;
+    onClientAssigneesChange?: (nextIds: string[], nextClientAssignees: TaskRowClientAssignee[]) => void;
 }) {
     const [loadedMembers, setLoadedMembers] = useState<TaskRowMemberOption[] | null>(null);
+    const [loadedClientMembers, setLoadedClientMembers] = useState<TaskRowClientMemberOption[] | null>(null);
     const [loadingMembers, setLoadingMembers] = useState(false);
     const [search, setSearch] = useState('');
 
     const available = loadedMembers ?? members;
+    const availableClients = loadedClientMembers ?? clientMembers;
     const selectedIds = useMemo(() => new Set(assignees.map((a) => a.id)), [assignees]);
+    const selectedClientIds = useMemo(
+        () => new Set(clientAssignees.map((ca) => ca.clientTeamMemberId)),
+        [clientAssignees]
+    );
 
-    const fullNames = assignees.map((a) => `${a.firstName} ${a.lastName}`.trim()).filter(Boolean);
+    const fullNames = [
+        ...assignees.map((a) => `${a.firstName} ${a.lastName}`.trim()).filter(Boolean),
+        ...clientAssignees.map((ca) => (ca.clientTeamMember?.name ? `${ca.clientTeamMember.name} (Client)` : 'Client member')),
+    ];
     const tooltip = fullNames.length > 0 ? fullNames.join(', ') : 'Unassigned';
 
     const filtered = useMemo(() => {
@@ -436,17 +470,31 @@ export function InlineAssigneeMenu({
         return available.filter((m) => `${m.firstName} ${m.lastName}`.toLowerCase().includes(q));
     }, [available, search]);
 
+    const filteredClients = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return availableClients;
+        return availableClients.filter((cm) =>
+            `${cm.name} ${cm.email || ''}`.toLowerCase().includes(q)
+        );
+    }, [availableClients, search]);
+
     const handleOpenChange = (open: boolean) => {
         if (!open) {
             setSearch('');
             return;
         }
-        if (loadMembers && members.length === 0 && !loadedMembers && !loadingMembers) {
+        const needStaff = Boolean(loadMembers && members.length === 0 && !loadedMembers);
+        const needClients = Boolean(loadClientMembers && clientMembers.length === 0 && !loadedClientMembers);
+        if ((needStaff || needClients) && !loadingMembers) {
             setLoadingMembers(true);
-            loadMembers()
-                .then((list) => setLoadedMembers(list))
-                .catch(() => setLoadedMembers([]))
-                .finally(() => setLoadingMembers(false));
+            Promise.all([
+                needStaff && loadMembers
+                    ? loadMembers().then((list) => setLoadedMembers(list)).catch(() => setLoadedMembers([]))
+                    : Promise.resolve(),
+                needClients && loadClientMembers
+                    ? loadClientMembers().then((list) => setLoadedClientMembers(list)).catch(() => setLoadedClientMembers([]))
+                    : Promise.resolve(),
+            ]).finally(() => setLoadingMembers(false));
         }
     };
 
@@ -461,12 +509,29 @@ export function InlineAssigneeMenu({
         onChange(nextList.map((a) => a.id), nextList);
     };
 
+    const toggleClientMember = (cm: TaskRowClientMemberOption) => {
+        if (!onClientAssigneesChange) return;
+        const nextMap = new Map(clientAssignees.map((ca) => [ca.clientTeamMemberId, ca]));
+        if (nextMap.has(cm.id)) {
+            nextMap.delete(cm.id);
+        } else {
+            nextMap.set(cm.id, {
+                clientTeamMemberId: cm.id,
+                clientTeamMember: { id: cm.id, name: cm.name, email: cm.email },
+            });
+        }
+        const nextList = Array.from(nextMap.values());
+        onClientAssigneesChange(nextList.map((ca) => ca.clientTeamMemberId), nextList);
+    };
+
+    const totalAssignedCount = assignees.length + clientAssignees.length;
+
     const triggerContent = compact ? (
         <span
             title={tooltip}
             className={`inline-flex items-center -space-x-1.5 ${disabled ? '' : 'cursor-pointer hover:opacity-90'}`}
         >
-            {assignees.length > 0 ? (
+            {totalAssignedCount > 0 ? (
                 <>
                     {assignees.slice(0, 2).map((a) => (
                         <span
@@ -476,9 +541,17 @@ export function InlineAssigneeMenu({
                             {getInitials(a.firstName, a.lastName)}
                         </span>
                     ))}
-                    {assignees.length > 2 && (
+                    {clientAssignees.slice(0, Math.max(0, 2 - assignees.slice(0, 2).length)).map((ca) => (
+                        <span
+                            key={ca.clientTeamMemberId}
+                            className="w-6 h-6 rounded-full bg-[#1d4ed8] text-white text-[9px] font-semibold border-2 border-white flex items-center justify-center shadow-sm"
+                        >
+                            {getClientInitials(ca.clientTeamMember?.name)}
+                        </span>
+                    ))}
+                    {totalAssignedCount > 2 && (
                         <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-[9px] font-semibold border-2 border-white flex items-center justify-center">
-                            +{assignees.length - 2}
+                            +{totalAssignedCount - 2}
                         </span>
                     )}
                 </>
@@ -491,12 +564,12 @@ export function InlineAssigneeMenu({
     ) : (
         <span
             title={tooltip}
-            className={`inline-flex items-center gap-1.5 max-w-[180px] rounded px-1.5 py-0.5 transition-colors ${disabled ? '' : 'hover:bg-slate-100 cursor-pointer'}`}
+            className={`inline-flex items-center gap-1.5 max-w-[200px] rounded px-1.5 py-0.5 transition-colors ${disabled ? '' : 'hover:bg-slate-100 cursor-pointer'}`}
         >
-            {assignees.length > 0 ? (
+            {totalAssignedCount > 0 ? (
                 <>
                     <span className="inline-flex -space-x-1.5 shrink-0">
-                        {assignees.slice(0, 3).map((a) => (
+                        {assignees.slice(0, 2).map((a) => (
                             <span
                                 key={a.id}
                                 className="w-5 h-5 rounded-full bg-slate-800 text-white text-[9px] font-semibold border border-white flex items-center justify-center"
@@ -504,16 +577,28 @@ export function InlineAssigneeMenu({
                                 {getInitials(a.firstName, a.lastName)}
                             </span>
                         ))}
-                        {assignees.length > 3 && (
+                        {clientAssignees.slice(0, Math.max(0, 3 - assignees.slice(0, 2).length)).map((ca) => (
+                            <span
+                                key={ca.clientTeamMemberId}
+                                className="w-5 h-5 rounded-full bg-[#1d4ed8] text-white text-[9px] font-semibold border border-white flex items-center justify-center"
+                            >
+                                {getClientInitials(ca.clientTeamMember?.name)}
+                            </span>
+                        ))}
+                        {totalAssignedCount > 3 && (
                             <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[9px] font-semibold border border-white flex items-center justify-center">
-                                +{assignees.length - 3}
+                                +{totalAssignedCount - 3}
                             </span>
                         )}
                     </span>
                     <span className="text-[11px] font-medium text-slate-700 truncate">
-                        {assignees.length === 1
-                            ? `${assignees[0].firstName} ${assignees[0].lastName}`.trim()
-                            : `${assignees[0].firstName} +${assignees.length - 1}`}
+                        {totalAssignedCount === 1
+                            ? (assignees[0]
+                                ? `${assignees[0].firstName} ${assignees[0].lastName}`.trim()
+                                : (clientAssignees[0]?.clientTeamMember?.name || 'Client member'))
+                            : assignees[0]
+                                ? `${assignees[0].firstName} +${totalAssignedCount - 1}`
+                                : `${clientAssignees[0]?.clientTeamMember?.name || 'Client'} +${totalAssignedCount - 1}`}
                     </span>
                 </>
             ) : (
@@ -528,14 +613,14 @@ export function InlineAssigneeMenu({
         <PortalPopover
             ariaLabel={`Assign ${taskTitle}`}
             disabled={disabled}
-            width={236}
-            maxHeight={320}
+            width={256}
+            maxHeight={340}
             onOpenChange={handleOpenChange}
             trigger={triggerContent}
         >
             {(close) => (
                 <div className="flex flex-col">
-                    {available.length > 6 && (
+                    {(available.length + availableClients.length) > 5 && (
                         <div className="p-2 border-b border-slate-100">
                             <div className="relative">
                                 <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -556,15 +641,24 @@ export function InlineAssigneeMenu({
                             </div>
                         ) : (
                             <>
-                                {assignees.length > 0 && (
+                                {totalAssignedCount > 0 && (
                                     <button
                                         type="button"
                                         role="menuitem"
-                                        onClick={() => { onChange([], []); close(); }}
+                                        onClick={() => {
+                                            onChange([], []);
+                                            onClientAssigneesChange?.([], []);
+                                            close();
+                                        }}
                                         className="w-full px-3 py-1.5 text-left text-[11px] font-medium text-rose-600 hover:bg-rose-50 border-b border-slate-100"
                                     >
                                         Clear all assignees
                                     </button>
+                                )}
+                                {filtered.length > 0 && filteredClients.length > 0 && (
+                                    <p className="px-3 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                        Team
+                                    </p>
                                 )}
                                 {filtered.map((m) => {
                                     const active = selectedIds.has(m.userId);
@@ -588,9 +682,44 @@ export function InlineAssigneeMenu({
                                         </button>
                                     );
                                 })}
-                                {filtered.length === 0 && (
+                                {filteredClients.length > 0 && (
+                                    <>
+                                        <p className="px-3 pt-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#1d4ed8] border-t border-slate-100 mt-1">
+                                            Client Team
+                                        </p>
+                                        {filteredClients.map((cm) => {
+                                            const active = selectedClientIds.has(cm.id);
+                                            return (
+                                                <button
+                                                    key={cm.id}
+                                                    type="button"
+                                                    role="menuitemcheckbox"
+                                                    aria-checked={active}
+                                                    onClick={() => toggleClientMember(cm)}
+                                                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-sky-500/10 text-[#0f172a] font-medium' : 'text-slate-700 hover:bg-slate-50'}`}
+                                                >
+                                                    <span className="w-5 h-5 rounded-full bg-[#1d4ed8] text-white text-[9px] font-semibold flex items-center justify-center shrink-0">
+                                                        {getClientInitials(cm.name)}
+                                                    </span>
+                                                    <span className="flex-1 min-w-0">
+                                                        <span className="block truncate">{cm.name}</span>
+                                                        {cm.email && (
+                                                            <span className="block text-[10px] text-slate-400 truncate">{cm.email}</span>
+                                                        )}
+                                                    </span>
+                                                    <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${active ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white' : 'border-slate-300 bg-white'}`}>
+                                                        {active && <Check size={10} aria-hidden="true" />}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </>
+                                )}
+                                {filtered.length === 0 && filteredClients.length === 0 && (
                                     <p className="px-3 py-3 text-center text-xs text-slate-400">
-                                        {available.length === 0 ? 'No project members found' : 'No matching members'}
+                                        {available.length === 0 && availableClients.length === 0
+                                            ? 'No project members found'
+                                            : 'No matching members'}
                                     </p>
                                 )}
                             </>

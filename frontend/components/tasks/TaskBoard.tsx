@@ -31,8 +31,10 @@ import {
 } from '@/components/tasks/KanbanTaskCard';
 import {
     InlineAssigneeMenu, InlinePriorityMenu, InlineQuickComment, InlineStatusMenu,
-    extractTaskAssignees, type TaskRowAssignee, type TaskRowMemberOption, type TaskRowStatusOption,
+    extractTaskAssignees, type TaskRowAssignee, type TaskRowClientAssignee,
+    type TaskRowClientMemberOption, type TaskRowMemberOption, type TaskRowStatusOption,
 } from '@/components/tasks/TaskRowControls';
+import { getProjectClientMembers } from '@/lib/api/portal-team';
 import BulkTimeLogModal from '@/components/hrms/timesheets/BulkTimeLogModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
@@ -441,6 +443,27 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         }
     }, []);
 
+    const rowClientMembersCacheRef = useRef<Map<string, TaskRowClientMemberOption[]>>(new Map());
+    const loadClientMembersForProject = useCallback(async (pid?: string | null): Promise<TaskRowClientMemberOption[]> => {
+        if (!pid) return [];
+        const cached = rowClientMembersCacheRef.current.get(pid);
+        if (cached) return cached;
+        try {
+            const list = await getProjectClientMembers(pid);
+            const mapped: TaskRowClientMemberOption[] = (Array.isArray(list) ? list : [])
+                .filter((m) => m?.clientTeamMemberId)
+                .map((m) => ({
+                    id: m.clientTeamMemberId,
+                    name: m.clientTeamMember?.name || 'Client member',
+                    email: m.clientTeamMember?.email || '',
+                }));
+            rowClientMembersCacheRef.current.set(pid, mapped);
+            return mapped;
+        } catch {
+            return [];
+        }
+    }, []);
+
     const projectStatusesCacheRef = useRef<Map<string, TaskRowStatusOption[]>>(new Map());
     const loadStatusOptionsForProject = useCallback(async (pid?: string | null): Promise<TaskRowStatusOption[]> => {
         if (!pid) return [];
@@ -704,6 +727,24 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             }));
     }, [projectId, projectData, selectedProjectData]);
 
+    const scopedClientProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
+    const { data: projectClientMembersData } = useQuery({
+        queryKey: ['project-client-members', scopedClientProjectId],
+        queryFn: () => getProjectClientMembers(scopedClientProjectId).catch(() => []),
+        enabled: Boolean(scopedClientProjectId),
+    });
+
+    const inlineClientMembers = useMemo<TaskRowClientMemberOption[]>(() => {
+        if (!scopedClientProjectId) return [];
+        return (Array.isArray(projectClientMembersData) ? projectClientMembersData : [])
+            .filter((m) => m?.clientTeamMemberId)
+            .map((m) => ({
+                id: m.clientTeamMemberId,
+                name: m.clientTeamMember?.name || 'Client member',
+                email: m.clientTeamMember?.email || '',
+            }));
+    }, [scopedClientProjectId, projectClientMembersData]);
+
     const sprintProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
 
     const { data: sprintsData } = useQuery({
@@ -779,8 +820,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
     const handleInlineListPatch = useCallback(async (
         taskId: string,
-        patch: { status?: string; priority?: string; assigneeIds?: string[] },
-        optimisticAssignees?: TaskRowAssignee[]
+        patch: { status?: string; priority?: string; assigneeIds?: string[]; clientAssigneeIds?: string[] },
+        optimisticAssignees?: TaskRowAssignee[],
+        optimisticClientAssignees?: TaskRowClientAssignee[]
     ) => {
         if (!canUpdate) {
             toast.error('You do not have permission to edit tasks');
@@ -800,6 +842,12 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         next.assignees = optimisticAssignees.map((a) => ({ user: a }));
                         next.assignee = optimisticAssignees[0] || undefined;
                     }
+                    if (optimisticClientAssignees !== undefined) {
+                        next.clientAssignees = optimisticClientAssignees.map((ca) => ({
+                            clientTeamMemberId: ca.clientTeamMemberId,
+                            clientTeamMember: ca.clientTeamMember || undefined,
+                        }));
+                    }
                     return next;
                 }),
             };
@@ -818,8 +866,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
     const handleInlineBoardPatch = useCallback(async (
         taskId: string,
-        patch: { assigneeIds?: string[]; priority?: string },
-        optimisticAssignees?: TaskRowAssignee[]
+        patch: { assigneeIds?: string[]; clientAssigneeIds?: string[]; priority?: string },
+        optimisticAssignees?: TaskRowAssignee[],
+        optimisticClientAssignees?: TaskRowClientAssignee[]
     ) => {
         if (!canUpdate) {
             toast.error('You do not have permission to edit tasks');
@@ -839,6 +888,12 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         if (optimisticAssignees !== undefined) {
                             next.assignees = optimisticAssignees.map((a) => ({ user: a }));
                             next.assignee = optimisticAssignees[0] || undefined;
+                        }
+                        if (optimisticClientAssignees !== undefined) {
+                            next.clientAssignees = optimisticClientAssignees.map((ca) => ({
+                                clientTeamMemberId: ca.clientTeamMemberId,
+                                clientTeamMember: ca.clientTeamMember || undefined,
+                            }));
                         }
                         return next;
                     }),
@@ -1718,9 +1773,16 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                         loadMembers={inlineProjectMembers.length === 0 && task.projectId
                                                             ? () => loadMembersForProject(task.projectId)
                                                             : undefined}
+                                                        clientMembers={inlineClientMembers}
+                                                        loadClientMembers={inlineClientMembers.length === 0 && task.projectId
+                                                            ? () => loadClientMembersForProject(task.projectId)
+                                                            : undefined}
                                                         canAssign={canUpdate}
                                                         onAssigneeChange={(taskId, nextIds, nextAssignees) => {
                                                             void handleInlineBoardPatch(taskId, { assigneeIds: nextIds }, nextAssignees);
+                                                        }}
+                                                        onClientAssigneeChange={(taskId, nextClientIds, nextClientAssignees) => {
+                                                            void handleInlineBoardPatch(taskId, { clientAssigneeIds: nextClientIds }, undefined, nextClientAssignees);
                                                         }}
                                                     />
                                                 ))}
@@ -1849,10 +1911,18 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                     loadMembers={inlineProjectMembers.length === 0 && task.projectId
                                                         ? () => loadMembersForProject(task.projectId)
                                                         : undefined}
+                                                    clientAssignees={task.clientAssignees}
+                                                    clientMembers={inlineClientMembers}
+                                                    loadClientMembers={inlineClientMembers.length === 0 && task.projectId
+                                                        ? () => loadClientMembersForProject(task.projectId)
+                                                        : undefined}
                                                     taskTitle={task.title}
                                                     disabled={!canUpdate}
                                                     onChange={(nextIds, nextAssignees) => {
                                                         void handleInlineListPatch(task.id, { assigneeIds: nextIds }, nextAssignees);
+                                                    }}
+                                                    onClientAssigneesChange={(nextClientIds, nextClientAssignees) => {
+                                                        void handleInlineListPatch(task.id, { clientAssigneeIds: nextClientIds }, undefined, nextClientAssignees);
                                                     }}
                                                 />
                                             </td>

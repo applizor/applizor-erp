@@ -1,14 +1,24 @@
-'use client';
+import React, { Suspense } from 'react';
+import type { Metadata } from 'next';
+import { buildTaskShareMetadata } from '@/lib/task-preview-metadata';
+import GlobalTasksClient from './GlobalTasksClient';
 
-import React from 'react';
-import { TaskBoard } from '@/components/tasks/TaskBoard';
+export const dynamic = 'force-dynamic';
 
-/** Global task surface: all projects + ad-hoc tasks. Shared board, no project scope. */
+export async function generateMetadata({
+    searchParams,
+}: {
+    searchParams: { taskId?: string | string[] };
+}): Promise<Metadata> {
+    return buildTaskShareMetadata({
+        taskId: searchParams?.taskId,
+    });
+}
+
 export default function GlobalTasksPage() {
     return (
-        <TaskBoard
-            title="Global Tasks Board"
-            subtitle="Manage and view tasks across all projects and ad-hoc containers"
-        />
+        <Suspense fallback={null}>
+            <GlobalTasksClient />
+        </Suspense>
     );
 }

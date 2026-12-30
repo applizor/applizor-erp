@@ -165,6 +165,9 @@ app.use('/api/audit-logs', auditRoutes);
 import portalRoutes from './routes/portal.routes';
 app.use('/api/portal', portalRoutes);
 
+import publicLinkPreviewRoutes from './routes/public-link-preview.routes';
+app.use('/api/public/link-preview', publicLinkPreviewRoutes);
+
 app.use('/api/company', companyRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/clients', clientRoutes);

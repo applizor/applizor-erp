@@ -4,9 +4,12 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { StorageService } from '../services/storage.service';
 import {
+    extractVerifiedMicrosoftTenantId,
     getMicrosoftGraphToken,
     getAppOnlyMicrosoftGraphToken,
     invalidateAppOnlyTokenCache,
+    isGenericMicrosoftTenant,
+    resolveMicrosoftOAuthApp,
 } from '../services/graph-token.service';
 import { graphGet } from '../services/graph.client';
 import { sendEmailDirect, resolveEmailConfig } from '../services/email.service';
@@ -696,6 +699,7 @@ export const getPlanFeatures = async (req: AuthRequest, res: Response) => {
  * OneDrive/SharePoint: Files.ReadWrite.All · Directory: User.Read.All.
  */
 export const MICROSOFT_GRAPH_SCOPES = [
+    'openid',
     'offline_access',
     'https://graph.microsoft.com/User.Read',
     'https://graph.microsoft.com/Mail.Send',
@@ -728,27 +732,9 @@ const escapeHtmlValue = (value: unknown): string =>
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[ch] as string));
 
-/** Tenant OAuth app: Company.ssoConfig.microsoft (secret encrypted) with env fallback. */
-const resolveMicrosoftGraphOAuthApp = (ssoConfig: unknown) => {
-    const sso = asPlainObject(ssoConfig) || {};
-    const microsoft = asPlainObject(sso.microsoft) || {};
-
-    let storedSecret = '';
-    if (typeof microsoft.clientSecret === 'string' && microsoft.clientSecret) {
-        try {
-            const decrypted = decryptPII(microsoft.clientSecret);
-            if (typeof decrypted === 'string' && decrypted !== '[ENCRYPTED]') storedSecret = decrypted;
-        } catch {
-            // Malformed ciphertext: fall back to env instead of blocking the flow.
-        }
-    }
-
-    return {
-        clientId: microsoft.clientId || process.env.MICROSOFT_CLIENT_ID || '',
-        clientSecret: storedSecret || process.env.MICROSOFT_CLIENT_SECRET || '',
-        tenantId: microsoft.tenantId || process.env.MICROSOFT_TENANT_ID || 'common',
-    };
-};
+/** Tenant OAuth app: Company.ssoConfig.microsoft (secret encrypted) + connectedTenantId fallback + env fallback. */
+const resolveMicrosoftGraphOAuthApp = (ssoConfig: unknown, integrationsConfig?: unknown) =>
+    resolveMicrosoftOAuthApp(ssoConfig, integrationsConfig);
 
 const getSettingsFrontendUrl = () =>
     (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
@@ -773,11 +759,13 @@ export const getIntegrations = async (req: AuthRequest, res: Response) => {
 
         const company = await prisma.company.findUnique({
             where: { id: companyId },
-            select: { integrationsConfig: true }
+            select: { ssoConfig: true, integrationsConfig: true }
         });
 
         const config = asPlainObject(company?.integrationsConfig) || {};
         const microsoft = asPlainObject(config.microsoft) || {};
+        const oauthApp = resolveMicrosoftGraphOAuthApp(company?.ssoConfig, company?.integrationsConfig);
+        const effectiveTenantId = isGenericMicrosoftTenant(oauthApp.tenantId) ? '' : oauthApp.tenantId;
         const scopes = Array.isArray(microsoft.scopes)
             ? microsoft.scopes.filter((scope: unknown) => typeof scope === 'string')
             : [];
@@ -792,6 +780,9 @@ export const getIntegrations = async (req: AuthRequest, res: Response) => {
                 connected: Boolean(microsoft.accessToken && microsoft.refreshToken),
                 scopes,
                 ...(typeof microsoft.connectedAt === 'string' ? { connectedAt: microsoft.connectedAt } : {}),
+                appSource: oauthApp.appSource,
+                clientId: oauthApp.clientId || '',
+                connectedTenantId: effectiveTenantId,
                 appOnlyEnabled: Boolean(microsoft.appOnlyEnabled),
                 captureSsoTokens: Boolean(microsoft.captureSsoTokens),
                 defaultSharePointSiteId: typeof microsoft.defaultSharePointSiteId === 'string' ? microsoft.defaultSharePointSiteId : '',
@@ -824,15 +815,16 @@ export const getMicrosoftGraphConnectUrl = async (req: AuthRequest, res: Respons
 
         const company = await prisma.company.findUnique({
             where: { id: companyId },
-            select: { ssoConfig: true }
+            select: { ssoConfig: true, integrationsConfig: true }
         });
         if (!company) return res.status(404).json({ error: 'Company not found' });
 
-        const { clientId, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig);
+        const { clientId, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!clientId) {
             return res.status(400).json({ error: 'Microsoft OAuth is not configured for this company' });
         }
 
+        const effectiveTenant = tenantId === 'common' ? 'organizations' : tenantId;
         const state = signOAuthState({ companyId, provider: MICROSOFT_GRAPH_PROVIDER });
         const query = new URLSearchParams({
             client_id: clientId,
@@ -844,7 +836,7 @@ export const getMicrosoftGraphConnectUrl = async (req: AuthRequest, res: Respons
         });
 
         res.json({
-            authUrl: `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/authorize?${query.toString()}`,
+            authUrl: `https://login.microsoftonline.com/${encodeURIComponent(effectiveTenant)}/oauth2/v2.0/authorize?${query.toString()}`,
         });
     } catch (error: any) {
         console.error('[Microsoft Graph OAuth] Failed to build authorization URL:', error?.message || 'unknown error');
@@ -864,11 +856,11 @@ export const getMicrosoftAdminConsentUrl = async (req: AuthRequest, res: Respons
 
         const company = await prisma.company.findUnique({
             where: { id: companyId },
-            select: { ssoConfig: true },
+            select: { ssoConfig: true, integrationsConfig: true },
         });
         if (!company) return res.status(404).json({ error: 'Company not found' });
 
-        const { clientId, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig);
+        const { clientId, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!clientId) {
             return res.status(400).json({ error: 'Microsoft OAuth Client ID is not configured for this company' });
         }
@@ -955,12 +947,13 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
         });
         if (!company) return res.status(404).send(renderGraphErrorPage());
 
-        const { clientId, clientSecret, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig);
+        const { clientId, clientSecret, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!clientId) {
             console.error('[Microsoft Graph OAuth] Callback received but the Microsoft client id is not configured.');
             return res.status(500).send(renderGraphErrorPage());
         }
 
+        const tokenTenant = tenantId === 'common' ? 'organizations' : tenantId;
         const params = new URLSearchParams();
         params.append('client_id', clientId);
         params.append('scope', MICROSOFT_GRAPH_SCOPES.join(' '));
@@ -971,7 +964,7 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
         if (clientSecret) params.append('client_secret', clientSecret);
 
         const response = await axios.post(
-            `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`,
+            `https://login.microsoftonline.com/${encodeURIComponent(tokenTenant)}/oauth2/v2.0/token`,
             params,
             {
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -983,6 +976,19 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
         const refreshToken = response.data?.refresh_token;
         if (!accessToken || !refreshToken) {
             throw new Error('Microsoft token response did not include access and refresh tokens');
+        }
+
+        let verifiedTenantId = extractVerifiedMicrosoftTenantId(response.data?.id_token, accessToken);
+        if (!verifiedTenantId) {
+            try {
+                const org = await graphGet<{ value?: Array<{ id?: string }> }>('/organization?$select=id', accessToken);
+                const candidate = org?.value?.[0]?.id;
+                if (typeof candidate === 'string' && !isGenericMicrosoftTenant(candidate)) {
+                    verifiedTenantId = candidate.trim();
+                }
+            } catch {
+                // Organization.Read.All optional; id_token/access_token tid covers standard tenants.
+            }
         }
 
         const encryptedAccessToken = encryptPII(accessToken);
@@ -1018,6 +1024,7 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
                         expiresAt,
                         scopes,
                         connectedAt: new Date().toISOString(),
+                        ...(verifiedTenantId ? { connectedTenantId: verifiedTenantId } : {}),
                     },
                 },
             },

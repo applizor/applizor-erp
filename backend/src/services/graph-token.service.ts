@@ -70,7 +70,38 @@ interface MicrosoftGraphStoredConfig {
     scopes?: string[];
     connectedAt?: string;
     appOnlyEnabled?: boolean;
+    connectedTenantId?: string;
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const isGenericMicrosoftTenant = (tenantId?: string | null): boolean =>
+    ['', 'common', 'organizations', 'consumers'].includes((tenantId || '').trim().toLowerCase());
+
+/**
+ * Extracts verified Entra ID Tenant GUID (`tid`) purely from Microsoft's TLS token endpoint JWT
+ * (`id_token` or `access_token`) — never from untrusted URL query parameters.
+ */
+export const extractVerifiedMicrosoftTenantId = (
+    idToken?: unknown,
+    accessToken?: unknown
+): string | null => {
+    for (const candidate of [idToken, accessToken]) {
+        if (typeof candidate !== 'string') continue;
+        const parts = candidate.split('.');
+        if (parts.length < 2) continue;
+        try {
+            const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+            const tid = typeof payload?.tid === 'string' ? payload.tid.trim() : '';
+            if (UUID_REGEX.test(tid) && !isGenericMicrosoftTenant(tid)) {
+                return tid;
+            }
+        } catch {
+            // Non-JWT or opaque token; continue checking next token candidate.
+        }
+    }
+    return null;
+};
 
 const asObject = (value: unknown): Record<string, any> | null =>
     value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : null;
@@ -86,10 +117,11 @@ export const normalizeShortGraphScopes = (scopes: string[]): string[] =>
         .map((scope) => (scope.startsWith(GRAPH_SCOPE_PREFIX) ? scope.slice(GRAPH_SCOPE_PREFIX.length) : scope))
         .filter(Boolean);
 
-/** Tenant OAuth app: Company.ssoConfig.microsoft pehle (secret decrypt), phir env. */
-export const resolveMicrosoftOAuthApp = (ssoConfig: unknown) => {
+/** Tenant OAuth app: Company.ssoConfig.microsoft pehle (secret decrypt), phir auto-captured Tenant ID, phir env. */
+export const resolveMicrosoftOAuthApp = (ssoConfig: unknown, integrationsConfig?: unknown) => {
     const sso = asObject(ssoConfig) || {};
     const microsoft = asObject(sso.microsoft) || {};
+    const storedMs = getStoredMicrosoftConfig(integrationsConfig);
 
     let storedSecret = '';
     if (typeof microsoft.clientSecret === 'string' && microsoft.clientSecret) {
@@ -101,10 +133,25 @@ export const resolveMicrosoftOAuthApp = (ssoConfig: unknown) => {
         }
     }
 
+    const explicitTenant = typeof microsoft.tenantId === 'string' ? microsoft.tenantId.trim() : '';
+    const envTenant = (process.env.MICROSOFT_TENANT_ID || '').trim();
+    const capturedTenant = typeof storedMs?.connectedTenantId === 'string' ? storedMs.connectedTenantId.trim() : '';
+
+    const rawTenant = explicitTenant || envTenant || 'common';
+    const effectiveTenant = !isGenericMicrosoftTenant(rawTenant)
+        ? rawTenant
+        : !isGenericMicrosoftTenant(capturedTenant)
+        ? capturedTenant
+        : rawTenant;
+
+    const customClientId = typeof microsoft.clientId === 'string' ? microsoft.clientId.trim() : '';
+    const envClientId = (process.env.MICROSOFT_CLIENT_ID || '').trim();
+
     return {
-        clientId: microsoft.clientId || process.env.MICROSOFT_CLIENT_ID || '',
+        clientId: customClientId || envClientId || '',
         clientSecret: storedSecret || process.env.MICROSOFT_CLIENT_SECRET || '',
-        tenantId: microsoft.tenantId || process.env.MICROSOFT_TENANT_ID || 'common',
+        tenantId: effectiveTenant,
+        appSource: (customClientId ? 'custom' : envClientId ? 'platform' : 'none') as 'custom' | 'platform' | 'none',
     };
 };
 
@@ -184,7 +231,10 @@ const refreshMicrosoftGraphToken = async (companyId: string): Promise<string> =>
         return accessToken;
     }
 
-    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
+    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(
+        company?.ssoConfig,
+        company?.integrationsConfig
+    );
     if (!clientId || !clientSecret) {
         throw httpErr('Microsoft 365 OAuth client is not configured for this company', 400);
     }
@@ -287,9 +337,12 @@ const refreshUserMicrosoftGraphToken = async (userId: string, companyId: string)
 
     const company = await prisma.company.findUnique({
         where: { id: companyId },
-        select: { ssoConfig: true },
+        select: { ssoConfig: true, integrationsConfig: true },
     });
-    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
+    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(
+        company?.ssoConfig,
+        company?.integrationsConfig
+    );
     if (!clientId) {
         throw httpErr('Microsoft 365 OAuth client is not configured for this company', 400);
     }
@@ -389,14 +442,19 @@ const fetchAppOnlyGraphToken = async (companyId: string, ignoreToggle = false): 
         throw httpErr('Microsoft 365 App-Only auto-detect is not enabled for this company', 400);
     }
 
-    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
+    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(
+        company?.ssoConfig,
+        company?.integrationsConfig
+    );
     if (!clientId || !clientSecret) {
         throw httpErr('Microsoft 365 Client ID and Client Secret are required for App-Only access', 400);
     }
 
-    const normalizedTenant = (tenantId || '').trim().toLowerCase();
-    if (!normalizedTenant || ['common', 'organizations', 'consumers'].includes(normalizedTenant)) {
-        throw httpErr('Specific Azure Tenant ID (not "common") is required for App-Only access', 400);
+    if (isGenericMicrosoftTenant(tenantId)) {
+        throw httpErr(
+            'Specific Azure Tenant ID is required for App-Only access. Click "Connect Microsoft 365" above once to capture your Tenant ID automatically, or configure Directory (Tenant) ID in Company SSO.',
+            400
+        );
     }
 
     const params = new URLSearchParams();
@@ -562,9 +620,12 @@ const refreshPortalMicrosoftGraphToken = async (owner: PortalMicrosoftOwner): Pr
 
     const company = await prisma.company.findUnique({
         where: { id: owner.companyId },
-        select: { ssoConfig: true },
+        select: { ssoConfig: true, integrationsConfig: true },
     });
-    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
+    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(
+        company?.ssoConfig,
+        company?.integrationsConfig
+    );
     if (!clientId) {
         throw httpErr('Microsoft 365 OAuth client is not configured for this company', 400);
     }

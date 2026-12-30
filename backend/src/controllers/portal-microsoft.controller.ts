@@ -140,11 +140,11 @@ export const getPortalMicrosoftConnectUrl = async (req: ClientAuthRequest, res: 
         const actor = req.portalActor!;
         const company = await prisma.company.findUnique({
             where: { id: actor.companyId },
-            select: { ssoConfig: true },
+            select: { ssoConfig: true, integrationsConfig: true },
         });
         if (!company) return res.status(404).json({ error: 'Company not found' });
 
-        const { clientId, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig);
+        const { clientId, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!clientId) {
             return res.status(400).json({
                 error: 'Microsoft 365 OAuth app is not configured by your workspace provider yet.',
@@ -235,7 +235,7 @@ export const handlePortalMicrosoftCallback = async (req: Request, res: Response)
     try {
         const company = await prisma.company.findUnique({
             where: { id: companyId },
-            select: { ssoConfig: true },
+            select: { ssoConfig: true, integrationsConfig: true },
         });
         if (!company) {
             return res.status(404).send(renderPortalErrorPage('Company record not found.'));
@@ -265,7 +265,7 @@ export const handlePortalMicrosoftCallback = async (req: Request, res: Response)
             portalEmail = (client.email || '').trim().toLowerCase();
         }
 
-        const { clientId: appClientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig);
+        const { clientId: appClientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company.ssoConfig, company.integrationsConfig);
         if (!appClientId) {
             return res.status(500).send(renderPortalErrorPage('Microsoft Client ID is not configured.'));
         }

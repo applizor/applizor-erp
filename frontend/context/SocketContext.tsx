@@ -32,20 +32,39 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const [isConnected, setIsConnected] = useState(false);
     // Handshake auth token. Staff and the client portal both persist it under 'token'.
     const [token, setToken] = useState<string | null>(null);
+    // AuthContext intentionally keeps `user = null` on the Client Portal, so
+    // SocketProvider hydrates portal user info from localStorage (`portalType === 'client'`).
+    const [portalUserJson, setPortalUserJson] = useState<string | null>(null);
 
-    // localStorage is not reactive: re-read the token whenever the session user
-    // changes (login/logout) or another tab changes it, so the socket effect below
-    // tears down the old connection and reconnects with the fresh token.
+    // localStorage is not reactive: re-read token + portal user whenever the session
+    // changes (login/logout, storage event, or portal-session-updated).
     useEffect(() => {
-        const syncToken = () => setToken(localStorage.getItem('token'));
-        syncToken();
-        window.addEventListener('storage', syncToken);
-        window.addEventListener('portal-session-updated', syncToken);
+        const syncSession = () => {
+            setToken(localStorage.getItem('token'));
+            if (localStorage.getItem('portalType') === 'client') {
+                setPortalUserJson(localStorage.getItem('user'));
+            } else {
+                setPortalUserJson(null);
+            }
+        };
+        syncSession();
+        window.addEventListener('storage', syncSession);
+        window.addEventListener('portal-session-updated', syncSession);
         return () => {
-            window.removeEventListener('storage', syncToken);
-            window.removeEventListener('portal-session-updated', syncToken);
+            window.removeEventListener('storage', syncSession);
+            window.removeEventListener('portal-session-updated', syncSession);
         };
     }, [user]);
+
+    const effectiveUser = React.useMemo(() => {
+        if (user) return user;
+        if (!portalUserJson) return null;
+        try {
+            return JSON.parse(portalUserJson) as User & PortalSocketFields;
+        } catch {
+            return null;
+        }
+    }, [user, portalUserJson]);
 
     const playPing = () => {
         try {
@@ -69,7 +88,14 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const toast = useToast();
 
     useEffect(() => {
-        if (!user || !token) return;
+        if (!effectiveUser || !token) {
+            setSocket((prev) => {
+                if (prev) prev.disconnect();
+                return null;
+            });
+            setIsConnected(false);
+            return;
+        }
 
         const socketUrl = getBaseUrl();
         console.log(`[Socket] Connecting to: ${socketUrl}`);
@@ -89,16 +115,18 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             setIsConnected(true);
 
             // Portal actor: main client ya client team member (login response fields).
-            const portalUser = user as User & PortalSocketFields;
+            const portalUser = effectiveUser as User & PortalSocketFields;
             const isPortalActor =
                 portalUser.type === 'client' ||
                 portalUser.type === 'client_member' ||
                 (typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client');
 
             // Join rooms
-            newSocket.emit('join-user', user.id);
-            if (!isPortalActor && user.companyId) {
-                newSocket.emit('join-company', user.companyId);
+            if (effectiveUser.id) {
+                newSocket.emit('join-user', effectiveUser.id);
+            }
+            if (!isPortalActor && effectiveUser.companyId) {
+                newSocket.emit('join-company', effectiveUser.companyId);
             }
 
             // Portal notifications recipient-type specific rooms me aati hain
@@ -127,7 +155,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             console.log('New notification received:', notification);
             // Portal ke toasts PortalNotificationCenter khud dikhata hai
             // (staff provider se alag) — warna portal user ko duplicate toast milta.
-            const portalUser = user as User & PortalSocketFields;
+            const portalUser = effectiveUser as User & PortalSocketFields;
             if (
                 portalUser.type === 'client' ||
                 portalUser.type === 'client_member' ||
@@ -145,7 +173,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         return () => {
             newSocket.disconnect();
         };
-    }, [user, token]);
+    }, [effectiveUser, token]);
 
     return (
         <SocketContext.Provider value={{ socket, isConnected }}>

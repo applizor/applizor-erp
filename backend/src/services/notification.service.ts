@@ -173,6 +173,20 @@ export class NotificationService {
     }
 
     /**
+     * Emits an event strictly to the Client Portal room for a project (used when a task
+     * switches visibility from client-visible back to internal without deleting it from staff boards).
+     */
+    static emitPortalProjectUpdate(projectId: string, event: string, data: any) {
+        try {
+            const io = getIO();
+            const payload = sanitizeProjectEventPayload(event, data);
+            io.to(`project-portal:${projectId}`).emit(event, payload);
+        } catch (error) {
+            console.error('Error emitting portal project update:', error);
+        }
+    }
+
+    /**
      * Emits an event to all users in a specific company room
      */
     static emitCompanyUpdate(companyId: string, event: string, data: any) {
