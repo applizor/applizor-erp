@@ -150,9 +150,9 @@ export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members
     ];
 
     return (
-        <div className="flex flex-col gap-3 mb-6">
-            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 w-full">
+        <div className="flex flex-col gap-2.5 mb-1">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 w-full">
                     {/* Search */}
                     <div className="relative">
                         <input

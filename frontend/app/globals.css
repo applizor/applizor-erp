@@ -816,6 +816,50 @@
   overscroll-behavior-x: contain;
 }
 
+/* Explicit always-visible top horizontal scrollbar track (overrides macOS overlay auto-hide) */
+.kanban-top-scrollbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.55) rgba(226, 232, 240, 0.55);
+}
+
+.kanban-top-scrollbar::-webkit-scrollbar {
+  height: 8px;
+}
+
+.kanban-top-scrollbar::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.6);
+  border-radius: 9999px;
+}
+
+.kanban-top-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.55);
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+.kanban-top-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(51, 65, 85, 0.8);
+}
+
+[data-theme="liquid-glass-dark"] .kanban-top-scrollbar {
+  scrollbar-color: rgba(148, 163, 184, 0.5) rgba(15, 23, 42, 0.4);
+}
+
+[data-theme="liquid-glass-dark"] .kanban-top-scrollbar::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+
+[data-theme="liquid-glass-dark"] .kanban-top-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.5);
+  border-color: transparent;
+}
+
+[data-theme="liquid-glass-dark"] .kanban-top-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(203, 213, 225, 0.75);
+}
+
 .kanban-column {
   transition: background-color 180ms var(--ease-out-soft, ease), border-color 180ms ease, box-shadow 180ms ease;
 }

@@ -473,135 +473,153 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
     const totalPaid = project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.paidAmount || 0), 0) || 0;
 
     return (
-        <div className={`animate-fade-in flex flex-col space-y-5 pb-10${isGlass ? ' portal-page' : ''}`}>
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-                <div className="min-w-0 flex-1">
-                    <Link href="/portal/projects" className="text-xs font-medium text-slate-500 hover:text-primary-600 inline-flex items-center gap-1 mb-2">
-                        <ArrowLeft size={13} /> Back to Projects
-                    </Link>
-                    <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
-                        <span className="break-words">{project.name}</span>
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${
-                            project.status === 'active'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}>
-                            {project.status === 'active' && <CheckCircle2 size={12} className="mr-1" />}
-                            {project.status}
-                        </span>
-                    </h1>
-                    {project.description && (
-                        <p className="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-3xl leading-relaxed">{project.description}</p>
-                    )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
-                    {showFinancials && (
-                        <button
-                            type="button"
-                            onClick={openAddMemberModal}
-                            className="btn-secondary flex-1 sm:flex-none px-3.5 py-2 text-xs flex items-center justify-center gap-1.5"
-                        >
-                            <UserPlus size={14} /> Add Member
-                        </button>
-                    )}
-                    {canManageTasks && (
-                        <button
-                            type="button"
-                            onClick={() => setIsCreateModalOpen(true)}
-                            className="btn-primary flex-1 sm:flex-none px-4 py-2 text-xs flex items-center justify-center gap-1.5"
-                        >
-                            <Plus size={14} /> Report Issue
-                        </button>
-                    )}
-                </div>
-            </div>
-
-            {/* Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="ent-card p-4">
-                    <p className="text-xs font-medium text-slate-500 mb-1.5">Project Status</p>
-                    <div className="flex items-center gap-2">
-                        <Briefcase size={15} className="text-primary-600 shrink-0" />
-                        <p className="text-sm font-semibold text-slate-900 capitalize">{project.priority || 'Medium'} priority</p>
-                    </div>
-                </div>
-
-                <div className="ent-card p-4">
-                    <p className="text-xs font-medium text-slate-500 mb-2">Progress</p>
-                    <div className="space-y-2.5">
-                        <div>
-                            <div className="flex justify-between text-xs mb-1">
-                                <span className="text-slate-600">Tasks</span>
-                                <span className="font-semibold text-slate-900 tabular-nums">{doneCount}/{tasks.length}</span>
-                            </div>
-                            <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${tasks.length > 0 ? (doneCount / tasks.length) * 100 : 0}%` }} />
-                            </div>
-                        </div>
-                        <div>
-                            <div className="flex justify-between text-xs mb-1">
-                                <span className="text-slate-600">Milestones</span>
-                                <span className="font-semibold text-slate-900 tabular-nums">{completedMilestones}/{milestones.length}</span>
-                            </div>
-                            <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${milestones.length > 0 ? (completedMilestones / milestones.length) * 100 : 0}%` }} />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="ent-card p-4 sm:col-span-2 lg:col-span-1">
-                    <p className="text-xs font-medium text-slate-500 mb-1.5">Timeline</p>
-                    <div className="flex items-center gap-2">
-                        <Calendar size={15} className="text-primary-600 shrink-0" />
-                        <p className="text-sm font-semibold text-slate-900">
-                            {project.startDate ? formatDate(project.startDate) : 'TBD'} – {project.endDate ? formatDate(project.endDate) : 'Ongoing'}
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Tabs */}
-            <div className="ent-seg-tabs overflow-x-auto max-w-full">
-                {[
-                    { id: 'board', label: 'Project Board' },
-                    { id: 'review', label: 'Ready for Review', badge: reviewCount },
-                    { id: 'roadmap', label: 'Roadmap' },
-                    { id: 'files', label: 'Files' },
-                    { id: 'team', label: 'Team' },
-                    ...(showFinancials ? [{ id: 'financials', label: 'Financials' }] : []),
-                ].map((tab) => (
-                    <button
-                        key={tab.id}
-                        type="button"
-                        data-active={activeTab === tab.id}
-                        onClick={() => setActiveTab(tab.id as any)}
-                        className="ent-seg-tab inline-flex items-center gap-2 shrink-0"
-                    >
-                        {tab.label}
-                        {tab.badge ? (
-                            <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md text-[11px] font-semibold">
-                                {tab.badge}
+        <div className={`animate-fade-in flex flex-col space-y-3.5 pb-6${isGlass ? ' portal-page' : ''}`}>
+            {/* Unified Compact Project Header, Progress Strip & Tabs (matches ERP ProjectLayout) */}
+            <div className="ent-card p-4 sm:px-5 sm:py-3.5 space-y-3 overflow-hidden">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <Link
+                                href="/portal/projects"
+                                aria-label="Back to Projects"
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 hover:bg-slate-200/70 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors shrink-0 whitespace-nowrap"
+                            >
+                                <ArrowLeft size={13} aria-hidden="true" />
+                                <span>Projects</span>
+                            </Link>
+                            <h1 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight truncate">
+                                {project.name}
+                            </h1>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium capitalize border shrink-0 ${
+                                project.status === 'active'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}>
+                                {project.status === 'active' && <CheckCircle2 size={11} className="mr-1" />}
+                                {project.status}
                             </span>
-                        ) : null}
-                    </button>
-                ))}
-                {project.apiWorkspaceVisible === true && (
-                    <Link
-                        href={`/portal/projects/${params.id}/api`}
-                        className="ent-seg-tab inline-flex items-center gap-1.5 shrink-0"
-                    >
-                        <TerminalSquare size={14} /> API Workspace
-                    </Link>
-                )}
+                            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 pl-2.5 border-l border-slate-200/80">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 capitalize">
+                                    <Briefcase size={12} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                    {project.priority || 'Medium'} priority
+                                </span>
+                                <span className="text-slate-300" aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                    <Calendar size={12} className="text-slate-400 shrink-0" aria-hidden="true" />
+                                    {project.startDate ? formatDate(project.startDate) : 'TBD'} – {project.endDate ? formatDate(project.endDate) : 'Ongoing'}
+                                </span>
+                            </div>
+                        </div>
+                        {project.description && (
+                            <p className="text-xs text-slate-600 max-w-3xl line-clamp-2 leading-relaxed">{project.description}</p>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {showFinancials && (
+                            <button
+                                type="button"
+                                onClick={openAddMemberModal}
+                                className="btn-secondary h-8 px-3 text-xs flex items-center justify-center gap-1.5"
+                            >
+                                <UserPlus size={13} /> Add Member
+                            </button>
+                        )}
+                        {canManageTasks && (
+                            <button
+                                type="button"
+                                onClick={() => setIsCreateModalOpen(true)}
+                                className="btn-primary h-8 px-3.5 text-xs flex items-center justify-center gap-1.5"
+                            >
+                                <Plus size={13} /> Report Issue
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Compact Progress Strip & Mobile Meta */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2 pt-2.5 border-t border-slate-100">
+                    <div className="flex items-center gap-3">
+                        <span className="text-xs font-medium text-slate-500 shrink-0 w-16">Tasks</span>
+                        <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                                className="h-full bg-emerald-500 rounded-full transition-all"
+                                style={{ width: `${tasks.length > 0 ? (doneCount / tasks.length) * 100 : 0}%` }}
+                            />
+                        </div>
+                        <span className="text-xs font-semibold text-slate-800 tabular-nums shrink-0">{doneCount}/{tasks.length}</span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        <span className="text-xs font-medium text-slate-500 shrink-0 w-20">Milestones</span>
+                        <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                                className="h-full bg-indigo-500 rounded-full transition-all"
+                                style={{ width: `${milestones.length > 0 ? (completedMilestones / milestones.length) * 100 : 0}%` }}
+                            />
+                        </div>
+                        <span className="text-xs font-semibold text-slate-800 tabular-nums shrink-0">{completedMilestones}/{milestones.length}</span>
+                    </div>
+
+                    <div className="flex md:hidden items-center justify-between gap-2 text-xs text-slate-600 sm:col-span-2">
+                        <span className="inline-flex items-center gap-1.5 capitalize font-medium">
+                            <Briefcase size={12} className="text-primary-600" />
+                            {project.priority || 'Medium'} priority
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 tabular-nums text-slate-500">
+                            <Calendar size={12} />
+                            {project.startDate ? formatDate(project.startDate) : 'TBD'} – {project.endDate ? formatDate(project.endDate) : 'Ongoing'}
+                        </span>
+                    </div>
+                </div>
+
+                {/* Single-Row Tab Strip */}
+                <div className="flex items-center gap-1 p-1 rounded-[10px] bg-slate-100/75 border border-slate-200/60 overflow-x-auto no-scrollbar">
+                    {[
+                        { id: 'board', label: 'Project Board' },
+                        { id: 'review', label: 'Ready for Review', badge: reviewCount },
+                        { id: 'roadmap', label: 'Roadmap' },
+                        { id: 'files', label: 'Files' },
+                        { id: 'team', label: 'Team' },
+                        ...(showFinancials ? [{ id: 'financials', label: 'Financials' }] : []),
+                    ].map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id as any)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs whitespace-nowrap shrink-0 transition-all ${
+                                activeTab === tab.id
+                                    ? 'bg-[#111827] text-white font-medium shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'
+                            }`}
+                        >
+                            {tab.label}
+                            {tab.badge ? (
+                                <span className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold ${
+                                    activeTab === tab.id
+                                        ? 'bg-amber-400/20 text-amber-200'
+                                        : 'bg-amber-100 text-amber-800'
+                                }`}>
+                                    {tab.badge}
+                                </span>
+                            ) : null}
+                        </button>
+                    ))}
+                    {project.apiWorkspaceVisible === true && (
+                        <Link
+                            href={`/portal/projects/${params.id}/api`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white/70 whitespace-nowrap shrink-0 transition-all"
+                        >
+                            <TerminalSquare size={13} /> API Workspace
+                        </Link>
+                    )}
+                </div>
             </div>
 
-            {/* Filter & View Controls (Board & Ready for Review tabs) */}
+            {/* Aligned Two-Zone Filter & View Bar (never truncates search placeholder) */}
             {(activeTab === 'board' || activeTab === 'review') && (
-                <div className="ent-card p-3 space-y-3">
-                    <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 justify-between">
+                <div className="ent-card p-2.5 sm:p-3 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 justify-between">
                         <div className="relative flex-1 min-w-0">
                             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
@@ -609,116 +627,116 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search tasks by title or #ID..."
-                                className="ent-input w-full pl-9 h-9 text-xs"
+                                className="ent-input w-full pl-9 h-8 text-xs"
                             />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            {activeTab === 'board' && (
-                                <CustomSelect
-                                    searchable={false}
-                                    ariaLabel="Filter by status"
-                                    value={statusFilter}
-                                    onChange={setStatusFilter}
-                                    className="min-w-[135px]"
-                                    options={[
-                                        { label: 'All Statuses', value: 'all' },
-                                        ...statuses.map((s) => ({ label: s.label || s.name || s.key, value: s.key })),
-                                    ]}
-                                />
-                            )}
-                            <CustomSelect
-                                searchable={false}
-                                ariaLabel="Filter by priority"
-                                value={priorityFilter}
-                                onChange={setPriorityFilter}
-                                className="min-w-[125px]"
-                                options={[
-                                    { label: 'All Priorities', value: 'all' },
-                                    { label: 'Urgent', value: 'urgent' },
-                                    { label: 'High', value: 'high' },
-                                    { label: 'Medium', value: 'medium' },
-                                    { label: 'Low', value: 'low' },
-                                ]}
-                            />
-                            <CustomSelect
-                                searchable={false}
-                                ariaLabel="Filter by type"
-                                value={typeFilter}
-                                onChange={setTypeFilter}
-                                className="min-w-[115px]"
-                                options={[
-                                    { label: 'All Types', value: 'all' },
-                                    ...taskTypes.map((tp) => ({
-                                        label: tp.charAt(0).toUpperCase() + tp.slice(1),
-                                        value: tp,
-                                    })),
-                                ]}
-                            />
-                            <CustomSelect
-                                searchable={false}
-                                ariaLabel="Filter by assignee"
-                                value={assigneeFilter}
-                                onChange={setAssigneeFilter}
-                                className="min-w-[140px]"
-                                options={assigneeOptions}
-                            />
-                            <CustomSelect
-                                searchable={false}
-                                ariaLabel="Sort tasks"
-                                value={sortBy}
-                                onChange={(val) => setSortBy(val as any)}
-                                className="min-w-[130px]"
-                                options={[
-                                    { label: 'Recently Updated', value: 'updated' },
-                                    { label: 'Priority', value: 'priority' },
-                                    { label: 'Due Date', value: 'dueDate' },
-                                    { label: 'Newest Created', value: 'newest' },
-                                ]}
-                            />
-
+                        <div className="flex items-center justify-end gap-2 shrink-0">
                             {hasActiveFilters && (
                                 <button
                                     type="button"
                                     onClick={clearFilters}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 h-9 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 h-8 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
                                 >
                                     <RotateCcw size={12} />
                                     Clear
                                 </button>
                             )}
 
-                            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+                            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 h-8 items-center shrink-0">
                                 <button
                                     type="button"
                                     onClick={() => setViewMode('board')}
                                     aria-label="Board view"
-                                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                    className={`inline-flex items-center gap-1 rounded-md px-2.5 h-7 text-xs font-medium transition-colors ${
                                         viewMode === 'board'
                                             ? 'bg-white text-slate-900 shadow-sm'
                                             : 'text-slate-500 hover:text-slate-700'
                                     }`}
                                 >
                                     <LayoutGrid size={13} />
-                                    <span className="hidden sm:inline">
-                                        {activeTab === 'review' ? 'Cards' : 'Board'}
-                                    </span>
+                                    <span>{activeTab === 'review' ? 'Cards' : 'Board'}</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setViewMode('table')}
                                     aria-label="Table view"
-                                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                    className={`inline-flex items-center gap-1 rounded-md px-2.5 h-7 text-xs font-medium transition-colors ${
                                         viewMode === 'table'
                                             ? 'bg-white text-slate-900 shadow-sm'
                                             : 'text-slate-500 hover:text-slate-700'
                                     }`}
                                 >
                                     <List size={13} />
-                                    <span className="hidden sm:inline">Table</span>
+                                    <span>Table</span>
                                 </button>
                             </div>
                         </div>
+                    </div>
+
+                    <div className={`grid grid-cols-2 sm:grid-cols-3 ${activeTab === 'board' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-2`}>
+                        {activeTab === 'board' && (
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Filter by status"
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                className="w-full"
+                                options={[
+                                    { label: 'All Statuses', value: 'all' },
+                                    ...statuses.map((s) => ({ label: s.label || s.name || s.key, value: s.key })),
+                                ]}
+                            />
+                        )}
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter by priority"
+                            value={priorityFilter}
+                            onChange={setPriorityFilter}
+                            className="w-full"
+                            options={[
+                                { label: 'All Priorities', value: 'all' },
+                                { label: 'Urgent', value: 'urgent' },
+                                { label: 'High', value: 'high' },
+                                { label: 'Medium', value: 'medium' },
+                                { label: 'Low', value: 'low' },
+                            ]}
+                        />
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter by type"
+                            value={typeFilter}
+                            onChange={setTypeFilter}
+                            className="w-full"
+                            options={[
+                                { label: 'All Types', value: 'all' },
+                                ...taskTypes.map((tp) => ({
+                                    label: tp.charAt(0).toUpperCase() + tp.slice(1),
+                                    value: tp,
+                                })),
+                            ]}
+                        />
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter by assignee"
+                            value={assigneeFilter}
+                            onChange={setAssigneeFilter}
+                            className="w-full"
+                            options={assigneeOptions}
+                        />
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Sort tasks"
+                            value={sortBy}
+                            onChange={(val) => setSortBy(val as any)}
+                            className="w-full col-span-2 sm:col-span-1"
+                            options={[
+                                { label: 'Recently Updated', value: 'updated' },
+                                { label: 'Priority', value: 'priority' },
+                                { label: 'Due Date', value: 'dueDate' },
+                                { label: 'Newest Created', value: 'newest' },
+                            ]}
+                        />
                     </div>
                 </div>
             )}

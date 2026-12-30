@@ -23,6 +23,7 @@ import {
 import { ExportButton } from '@/components/import-export/ExportButton';
 import { ImportDialog } from '@/components/import-export/ImportDialog';
 import { SavedViewsMenu } from '@/components/tasks/SavedViewsMenu';
+import { KanbanBoardScroller } from '@/components/tasks/KanbanBoardScroller';
 import {
     KanbanTaskCard, KanbanColumnEmpty, columnDroppableClass,
     createKanbanTaskCloneRenderer, KanbanCountBadge,
@@ -1303,7 +1304,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     }, []);
 
     return (
-        <div className="h-[calc(100vh-140px)] flex flex-col space-y-4">
+        <div className={`${projectId ? 'min-h-[480px] h-[calc(100vh-248px)]' : 'h-[calc(100vh-140px)]'} flex flex-col space-y-3`}>
             {title && (
                 <PageHeader
                     title={title}
@@ -1595,7 +1596,11 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         void onDragEnd(result);
                     }}
                 >
-                    <div className={`kanban-board flex-1 flex gap-4 overflow-x-auto pb-4 custom-scrollbar ${isBoardDragging ? 'is-dragging-board' : ''}`}>
+                    <KanbanBoardScroller
+                        wrapperClassName="flex-1 min-h-0"
+                        className={`kanban-board flex-1 flex gap-3.5 overflow-x-auto pb-2 custom-scrollbar ${isBoardDragging ? 'is-dragging-board' : ''}`}
+                        watchKey={`${columnDefs.map((c) => c.id).join(',')}-${allLoadedTasks.length}`}
+                    >
                         {columnDefs.map((colDef) => {
                             const colId = colDef.id;
                             const cat = colDef.category;
@@ -1740,7 +1745,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                 </section>
                             );
                         })}
-                    </div>
+                    </KanbanBoardScroller>
                 </DragDropContext>
             ) : (
                 <div className="flex-1 flex flex-col min-h-0 ent-card overflow-hidden">
