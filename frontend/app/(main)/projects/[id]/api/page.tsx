@@ -361,6 +361,7 @@ function ProjectApiWorkspaceContent() {
             timeoutMs?: number;
             followRedirects?: boolean;
             mode: ExecutionMode;
+            isDirty?: boolean;
         }) => {
             abortRef.current?.abort();
             const controller = new AbortController();
@@ -391,12 +392,26 @@ function ProjectApiWorkspaceContent() {
                         controller.signal
                     );
                 } else {
+                    const isInheritAuth =
+                        args.auth &&
+                        typeof args.auth === 'object' &&
+                        String(args.auth.type ?? '').toLowerCase() === 'inherit';
                     res = await apiWorkspaceApi.execute(
                         {
                             requestId: args.requestId,
                             environmentId: selectedEnvId || null,
                             timeoutMs: args.timeoutMs,
                             followRedirects: args.followRedirects,
+                            ...(args.isDirty
+                                ? {
+                                      method: args.method,
+                                      url: args.url,
+                                      headers: args.headers,
+                                      queryParams: args.queryParams,
+                                      body: args.body,
+                                      ...(!isInheritAuth ? { auth: args.auth } : {}),
+                                  }
+                                : {}),
                         },
                         controller.signal
                     );
@@ -409,6 +424,7 @@ function ProjectApiWorkspaceContent() {
                     setExecError(res.error);
                     setExecErrorCode(res.errorCode ?? null);
                     setExecErrorSuggestion(res.suggestion ?? null);
+                    toast.error(res.error);
                 }
             } catch (err: any) {
                 if (controller.signal.aborted || execSeqRef.current !== seq) return;
@@ -416,11 +432,12 @@ function ProjectApiWorkspaceContent() {
                 setExecError(details.message);
                 setExecErrorCode(details.code ?? null);
                 setExecErrorSuggestion(details.suggestion ?? null);
+                toast.error(details.message);
             } finally {
                 if (execSeqRef.current === seq) setExecuting(false);
             }
         },
-        [envVarMap, selectedEnvId]
+        [envVarMap, selectedEnvId, toast]
     );
 
     const handleRetryBrowserDirect = () => {

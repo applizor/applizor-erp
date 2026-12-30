@@ -97,6 +97,7 @@ export interface RequestEditorProps {
         timeoutMs: number;
         followRedirects: boolean;
         mode: ExecutionMode;
+        isDirty?: boolean;
     }) => void;
     onDuplicate?: () => Promise<void> | void;
     onDelete?: () => Promise<void> | void;
@@ -374,8 +375,9 @@ export function RequestEditor({
             timeoutMs,
             followRedirects,
             mode: executionMode,
+            isDirty: dirty,
         });
-    }, [canExecute, bodyState, method, url, headerRows, paramRows, auth, timeoutMs, followRedirects, executionMode, onExecute, toast]);
+    }, [canExecute, bodyState, method, url, headerRows, paramRows, auth, timeoutMs, followRedirects, executionMode, dirty, onExecute, toast]);
 
     // Global keyboard shortcuts: Cmd/Ctrl+S (save) & Cmd/Ctrl+Enter (send)
     useEffect(() => {

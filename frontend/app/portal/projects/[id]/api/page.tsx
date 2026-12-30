@@ -281,6 +281,10 @@ function PortalProjectApiWorkspaceContent() {
                 if (args.mode === 'browser') {
                     res = await executeInBrowser({ ...args, variables: envVarMap }, controller.signal);
                 } else {
+                    const isInheritAuth =
+                        args.auth &&
+                        typeof args.auth === 'object' &&
+                        String(args.auth.type ?? '').toLowerCase() === 'inherit';
                     res = await portalApiWorkspace.execute(
                         projectId,
                         {
@@ -288,6 +292,16 @@ function PortalProjectApiWorkspaceContent() {
                             environmentId: selectedEnvId || null,
                             timeoutMs: args.timeoutMs,
                             followRedirects: args.followRedirects,
+                            ...(args.isDirty
+                                ? {
+                                      method: args.method,
+                                      url: args.url,
+                                      headers: args.headers,
+                                      queryParams: args.queryParams,
+                                      body: args.body,
+                                      ...(!isInheritAuth ? { auth: args.auth } : {}),
+                                  }
+                                : {}),
                         },
                         selectedEnvId || null,
                         controller.signal
@@ -300,6 +314,7 @@ function PortalProjectApiWorkspaceContent() {
                     setExecError(res.error);
                     setExecErrorCode(res.errorCode ?? null);
                     setExecErrorSuggestion(res.suggestion ?? null);
+                    toast.error(res.error);
                 }
             } catch (err) {
                 if (controller.signal.aborted || execSeqRef.current !== seq) return;
@@ -307,11 +322,12 @@ function PortalProjectApiWorkspaceContent() {
                 setExecError(d.message);
                 setExecErrorCode(d.code ?? null);
                 setExecErrorSuggestion(d.suggestion ?? null);
+                toast.error(d.message);
             } finally {
                 if (execSeqRef.current === seq) setExecuting(false);
             }
         },
-        [projectId, envVarMap, selectedEnvId]
+        [projectId, envVarMap, selectedEnvId, toast]
     );
 
     const { theme } = useTheme();

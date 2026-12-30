@@ -52,12 +52,18 @@ export interface ExecutionPolicyOptions {
     nodeEnv?: string;
 }
 
+export type PinnedAddressEntry = {
+    address: string;
+    family: 4 | 6;
+};
+
 export interface ValidatedExecutionTarget {
     url: string;
     parsed: URL;
     hostname: string;
     resolvedAddress?: string;
     resolvedFamily?: 4 | 6;
+    resolvedAddresses?: PinnedAddressEntry[];
     isLocalhost: boolean;
     isPrivate: boolean;
     httpAgent?: http.Agent;
@@ -329,20 +335,55 @@ export function getServerLocalhostPolicy(options: ExecutionPolicyOptions = {}): 
     return { allowLocalhost, allowedHosts };
 }
 
-function createPinnedAgents(hostname: string, address: string, family: 4 | 6): {
+function createPinnedAgents(
+    hostname: string,
+    address: string,
+    family: 4 | 6,
+    entries: PinnedAddressEntry[] = [{ address, family }],
+): {
     httpAgent: http.Agent;
     httpsAgent: https.Agent;
 } {
     const targetHost = stripBrackets(hostname.toLowerCase());
-    const lookup: http.AgentOptions['lookup'] = (requestedHost, _opts, cb) => {
+    const validEntries = entries.length > 0 ? entries : [{ address, family }];
+    // Support both legacy `(host, opts, cb)` and Node 20/22 Happy Eyeballs `{ all: true }`.
+    const lookup: http.AgentOptions['lookup'] = (requestedHost, optsOrCb, maybeCb) => {
+        const opts = typeof optsOrCb === 'function' ? {} : (optsOrCb ?? {});
+        const cb = (typeof optsOrCb === 'function' ? optsOrCb : maybeCb) as (
+            err: NodeJS.ErrnoException | null,
+            addressOrList: string | PinnedAddressEntry[],
+            family?: number,
+        ) => void;
+
         if (stripBrackets(requestedHost.toLowerCase()) !== targetHost) {
-            return cb(new Error('DNS pinning host mismatch'), '', 4);
+            const err = new Error('DNS pinning host mismatch') as NodeJS.ErrnoException;
+            if (opts.all) {
+                return cb(err, []);
+            }
+            return cb(err, '', 4);
         }
-        return cb(null, address, family);
+
+        const reqFamily = opts.family === 4 || opts.family === 6 ? opts.family : undefined;
+        const filtered = reqFamily ? validEntries.filter((e) => e.family === reqFamily) : validEntries;
+
+        if (opts.all) {
+            const list = (filtered.length > 0 ? filtered : validEntries).map((e) => ({
+                address: e.address,
+                family: e.family,
+            }));
+            return cb(null, list);
+        }
+
+        const chosen = filtered[0] ?? validEntries[0];
+        return cb(null, chosen.address, chosen.family);
     };
     return {
         httpAgent: new http.Agent({ keepAlive: false, lookup }),
-        httpsAgent: new https.Agent({ keepAlive: false, lookup, servername: isIP(targetHost) === 0 ? targetHost : undefined }),
+        httpsAgent: new https.Agent({
+            keepAlive: false,
+            lookup,
+            servername: isIP(targetHost) === 0 ? targetHost : undefined,
+        }),
     };
 }
 
@@ -394,6 +435,7 @@ export async function validateExecutionTarget(
     const ipVersion = isIP(hostname);
     let resolvedAddress: string | undefined;
     let resolvedFamily: 4 | 6 | undefined;
+    let resolvedAddresses: PinnedAddressEntry[] | undefined;
     let isLocalhost = literalLocalhost;
     let isPrivate = localOrInternalSuffix;
 
@@ -409,6 +451,7 @@ export async function validateExecutionTarget(
         isPrivate = cls.privateNet;
         resolvedAddress = hostname;
         resolvedFamily = ipVersion as 4 | 6;
+        resolvedAddresses = [{ address: hostname, family: resolvedFamily }];
     } else if (literalLocalhost && allowLocalhost) {
         // Explicit dev/self-hosted localhost mode: let host resolve safely, still check returned IP below.
         let resolved: Array<{ address: string; family: number }> = [];
@@ -428,8 +471,12 @@ export async function validateExecutionTarget(
                     );
                 }
             }
-            resolvedAddress = resolved[0].address;
-            resolvedFamily = resolved[0].family === 6 ? 6 : 4;
+            resolvedAddresses = resolved.map((entry) => ({
+                address: entry.address,
+                family: entry.family === 6 ? 6 : 4,
+            }));
+            resolvedAddress = resolvedAddresses[0].address;
+            resolvedFamily = resolvedAddresses[0].family;
         }
     } else {
         let resolved: Array<{ address: string; family: number }>;
@@ -461,8 +508,12 @@ export async function validateExecutionTarget(
             if (cls.privateNet) isPrivate = true;
         }
 
-        resolvedAddress = resolved[0].address;
-        resolvedFamily = resolved[0].family === 6 ? 6 : 4;
+        resolvedAddresses = resolved.map((entry) => ({
+            address: entry.address,
+            family: entry.family === 6 ? 6 : 4,
+        }));
+        resolvedAddress = resolvedAddresses[0].address;
+        resolvedFamily = resolvedAddresses[0].family;
     }
 
     const allowByExplicitList = explicitHostAllowed || hostMatchesAllowlist(hostname, resolvedAddress, allowedHosts);
@@ -497,7 +548,7 @@ export async function validateExecutionTarget(
 
     const agents =
         resolvedAddress && resolvedFamily
-            ? createPinnedAgents(hostname, resolvedAddress, resolvedFamily)
+            ? createPinnedAgents(hostname, resolvedAddress, resolvedFamily, resolvedAddresses)
             : {};
 
     return {
@@ -506,6 +557,7 @@ export async function validateExecutionTarget(
         hostname,
         resolvedAddress,
         resolvedFamily,
+        resolvedAddresses,
         isLocalhost,
         isPrivate,
         ...agents,

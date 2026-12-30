@@ -941,6 +941,10 @@ function buildRequestBody(
             return form;
         }
 
+        if (mode === 'none') {
+            return undefined;
+        }
+
         if (mode === 'form-urlencoded' || mode === 'urlencoded') {
             payload = buildUrlEncodedPayload(object, loaded, opts);
             contentType = 'application/x-www-form-urlencoded';
@@ -952,7 +956,15 @@ function buildRequestBody(
                 typeof raw === 'string'
                     ? substituteVariables(raw, loaded, opts)
                     : JSON.stringify(substituteJsonStrings(raw, loaded, opts));
-            contentType = mode === 'json' ? 'application/json' : 'text/plain';
+            const lang = typeof object.language === 'string' ? object.language.toLowerCase() : '';
+            contentType =
+                mode === 'json' || lang === 'json'
+                    ? 'application/json'
+                    : lang === 'xml'
+                      ? 'application/xml'
+                      : lang === 'html'
+                        ? 'text/html'
+                        : 'text/plain';
         } else {
             payload = JSON.stringify(substituteJsonStrings(rawBody, loaded, opts));
             contentType = 'application/json';
@@ -1111,8 +1123,15 @@ function composeOutboundRequest(
 
     // Resolve auth: if origin changed and input.auth wasn't explicitly passed, do NOT inject stored/inherited auth.
     const effectiveStoredAuth = storedRequest ? inheritedAuth : undefined;
+    const isIncomingInherit =
+        input.auth !== undefined &&
+        input.auth !== null &&
+        typeof input.auth === 'object' &&
+        !Array.isArray(input.auth) &&
+        String((input.auth as Record<string, unknown>).type ?? (input.auth as Record<string, unknown>).authType ?? '').toLowerCase() === 'inherit';
+
     const authToApply =
-        input.auth !== undefined
+        input.auth !== undefined && !(isIncomingInherit && !isUsableAuth(storedRequest?.auth))
             ? input.auth
             : originChanged
               ? undefined
@@ -1121,6 +1140,7 @@ function composeOutboundRequest(
     const authOverridden =
         !storedRequest ||
         (input.auth !== undefined &&
+            !(isIncomingInherit && !isUsableAuth(storedRequest?.auth)) &&
             normalizeAuthForCompare(input.auth, effectiveStoredAuth) !==
                 normalizeAuthForCompare(effectiveStoredAuth, effectiveStoredAuth));
 
@@ -1365,6 +1385,33 @@ function isAxiosLikeError(error: unknown): boolean {
     return Boolean(axios.isAxiosError?.(candidate) || candidate?.isAxiosError);
 }
 
+function formatAxiosUpstreamError(error: unknown): UpstreamError {
+    const code = typeof (error as any)?.code === 'string' ? String((error as any).code) : '';
+    const message = String((error as any)?.message ?? '');
+    if (code === 'ECONNABORTED' || code === 'ETIMEDOUT' || /timeout/i.test(message)) {
+        return new UpstreamError(502, 'Request timed out');
+    }
+    if (code === 'ECONNREFUSED') {
+        return new UpstreamError(502, 'Upstream connection refused');
+    }
+    if (code === 'ECONNRESET') {
+        return new UpstreamError(502, 'Upstream connection was reset');
+    }
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+        return new UpstreamError(502, 'Upstream host could not be reached');
+    }
+    if (
+        code === 'CERT_HAS_EXPIRED' ||
+        code === 'DEPTH_ZERO_SELF_SIGNED_CERT' ||
+        code === 'SELF_SIGNED_CERT_IN_CHAIN' ||
+        code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' ||
+        code === 'ERR_TLS_CERT_ALTNAME_INVALID'
+    ) {
+        return new UpstreamError(502, `Upstream SSL/TLS error (${code})`);
+    }
+    return new UpstreamError(502, code ? `Upstream request failed (${code})` : 'Upstream request failed');
+}
+
 async function executeOutbound(
     outbound: OutboundRequest,
     initialTarget: ValidatedExecutionTarget,
@@ -1406,10 +1453,7 @@ async function executeOutbound(
             response = await axios.request(config);
         } catch (error) {
             if (!isAxiosLikeError(error)) throw error;
-            const code = (error as any)?.code;
-            const message = String((error as any)?.message ?? '');
-            const timedOut = code === 'ECONNABORTED' || code === 'ETIMEDOUT' || /timeout/i.test(message);
-            throw new UpstreamError(502, timedOut ? 'Request timed out' : 'Upstream request failed');
+            throw formatAxiosUpstreamError(error);
         }
 
         const status = Number(response?.status) || 0;

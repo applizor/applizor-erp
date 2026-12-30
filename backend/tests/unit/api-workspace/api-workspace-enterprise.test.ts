@@ -243,10 +243,35 @@ describe('api-execution-policy', () => {
         });
 
         await new Promise<void>((resolve, reject) => {
+            lookup('api.example.com', { all: true }, (err: Error | null, list: Array<{ address: string; family: number }>) => {
+                try {
+                    expect(err).toBeNull();
+                    expect(list).toEqual([{ address: '93.184.216.34', family: 4 }]);
+                    resolve();
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+
+        await new Promise<void>((resolve, reject) => {
             lookup('evil.example.com', {}, (err: Error | null) => {
                 try {
                     expect(err).toBeInstanceOf(Error);
                     expect(err?.message).toMatch(/DNS pinning/i);
+                    resolve();
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+
+        await new Promise<void>((resolve, reject) => {
+            lookup('evil.example.com', { all: true }, (err: Error | null, list: unknown) => {
+                try {
+                    expect(err).toBeInstanceOf(Error);
+                    expect(err?.message).toMatch(/DNS pinning/i);
+                    expect(Array.isArray(list)).toBe(true);
                     resolve();
                 } catch (e) {
                     reject(e);
