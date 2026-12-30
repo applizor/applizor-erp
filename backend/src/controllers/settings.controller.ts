@@ -881,6 +881,7 @@ export const getMicrosoftAdminConsentUrl = async (req: AuthRequest, res: Respons
         const state = signOAuthState({ companyId, provider: `${MICROSOFT_GRAPH_PROVIDER}_adminconsent` });
         const query = new URLSearchParams({
             client_id: clientId,
+            scope: 'https://graph.microsoft.com/.default',
             redirect_uri: redirectUri,
             state,
         });

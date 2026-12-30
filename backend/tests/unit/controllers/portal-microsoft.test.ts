@@ -365,5 +365,6 @@ describe('Client Portal Microsoft 365 & Teams integration + Org Admin Consent', 
         const payloadStr = JSON.stringify(res.json.mock.calls[0][0]);
         expect(payloadStr).toContain('/v2.0/adminconsent');
         expect(payloadStr).toContain('app-client-id');
+        expect(payloadStr).toContain('scope=https%3A%2F%2Fgraph.microsoft.com%2F.default');
     });
 });
