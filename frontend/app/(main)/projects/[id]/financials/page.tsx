@@ -88,13 +88,13 @@ export default function ProjectFinancials({ params }: { params: { id: string } }
     const hasCostData = costBreakdown.some(slice => slice.value > 0);
 
     return (
-        <div className="space-y-5 max-w-6xl mx-auto pb-12">
+        <div className="space-y-5 pb-12">
             <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
                     <h2 className="text-lg font-semibold text-slate-900 tracking-tight">Financial overview</h2>
                     <p className="text-xs text-slate-500 mt-0.5">Budget allocation, revenue, and operational costs</p>
                 </div>
-                <div className="ent-card ent-hero-tint px-4 py-2 flex items-center gap-3">
+                <div className="ent-card ent-hero-tint px-3.5 py-2 flex items-center gap-2.5">
                     <span className="text-xs font-medium text-slate-600">Net margin</span>
                     <span className={`ent-badge tabular-nums ${isProfitable ? 'ent-badge-success' : 'ent-badge-danger'}`}>
                         {stats.margin}%
@@ -103,53 +103,53 @@ export default function ProjectFinancials({ params }: { params: { id: string } }
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="ent-card ent-hero-tint p-5 flex flex-col justify-between gap-3">
+                <div className="ent-card ent-hero-tint p-4 sm:p-5 flex flex-col justify-between gap-3">
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-500">Budget</span>
-                        <span className="w-8 h-8 rounded-full bg-[#111827] text-white inline-flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center justify-center shrink-0">
                             <DollarSign size={15} aria-hidden="true" />
                         </span>
                     </div>
                     <div>
-                        <p className="text-2xl font-semibold text-slate-900 tracking-tight tabular-nums">{formatCurrency(budget)}</p>
+                        <p className="text-xl xl:text-2xl font-semibold text-slate-900 tracking-tight tabular-nums whitespace-nowrap">{formatCurrency(budget)}</p>
                         <p className="text-[11px] text-slate-500 mt-1">Allocated total</p>
                     </div>
                 </div>
 
-                <div className="ent-card p-5 flex flex-col justify-between gap-3">
+                <div className="ent-card p-4 sm:p-5 flex flex-col justify-between gap-3">
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-500">Revenue</span>
-                        <span className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 inline-flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 inline-flex items-center justify-center shrink-0">
                             <TrendingUp size={15} aria-hidden="true" />
                         </span>
                     </div>
                     <div>
-                        <p className="text-2xl font-semibold text-slate-900 tracking-tight tabular-nums">{formatCurrency(Number(stats.revenue))}</p>
-                        <div className="flex justify-between items-center gap-2 mt-1 text-[11px] tabular-nums">
-                            <span className="text-slate-500">Base: {formatCurrency(Number(stats.baseAmount || 0))}</span>
-                            <span className="text-amber-700 font-medium">GST: {formatCurrency(Number(stats.taxAmount || 0))}</span>
+                        <p className="text-xl xl:text-2xl font-semibold text-slate-900 tracking-tight tabular-nums whitespace-nowrap">{formatCurrency(Number(stats.revenue))}</p>
+                        <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] tabular-nums">
+                            <span className="text-slate-500 whitespace-nowrap">Base: {formatCurrency(Number(stats.baseAmount || 0))}</span>
+                            <span className="text-amber-700 font-medium whitespace-nowrap">GST: {formatCurrency(Number(stats.taxAmount || 0))}</span>
                         </div>
                     </div>
                 </div>
 
-                <div className="ent-card p-5 flex flex-col justify-between gap-3">
+                <div className="ent-card p-4 sm:p-5 flex flex-col justify-between gap-3">
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-500">Expenses</span>
-                        <span className="w-8 h-8 rounded-full bg-rose-50 text-rose-700 inline-flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 inline-flex items-center justify-center shrink-0">
                             <TrendingDown size={15} aria-hidden="true" />
                         </span>
                     </div>
                     <div>
-                        <p className="text-2xl font-semibold text-slate-900 tracking-tight tabular-nums">{formatCurrency(expenses)}</p>
+                        <p className="text-xl xl:text-2xl font-semibold text-slate-900 tracking-tight tabular-nums whitespace-nowrap">{formatCurrency(expenses)}</p>
                         {hasTimesheetCost ? (
                             <div className="mt-1 space-y-0.5 text-[11px] tabular-nums">
                                 <p className="text-slate-500 flex justify-between gap-2">
                                     <span>Timesheets</span>
-                                    <span className="font-semibold text-amber-700">{formatCurrency(timesheetCost)}</span>
+                                    <span className="font-semibold text-amber-700 whitespace-nowrap">{formatCurrency(timesheetCost)}</span>
                                 </p>
                                 <p className="text-slate-500 flex justify-between gap-2">
                                     <span>Other</span>
-                                    <span className="font-semibold text-slate-700">{formatCurrency(otherExpenses)}</span>
+                                    <span className="font-semibold text-slate-700 whitespace-nowrap">{formatCurrency(otherExpenses)}</span>
                                 </p>
                             </div>
                         ) : (
@@ -158,22 +158,22 @@ export default function ProjectFinancials({ params }: { params: { id: string } }
                     </div>
                 </div>
 
-                <div className="ent-card p-5 flex flex-col justify-between gap-3">
+                <div className="ent-card p-4 sm:p-5 flex flex-col justify-between gap-3">
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-500">Remaining</span>
-                        <span className="w-8 h-8 rounded-full bg-sky-50 text-sky-700 inline-flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 inline-flex items-center justify-center shrink-0">
                             <Wallet size={15} aria-hidden="true" />
                         </span>
                     </div>
                     <div>
-                        <p className="text-2xl font-semibold text-slate-900 tracking-tight tabular-nums">{formatCurrency(remainingBudget)}</p>
+                        <p className="text-xl xl:text-2xl font-semibold text-slate-900 tracking-tight tabular-nums whitespace-nowrap">{formatCurrency(remainingBudget)}</p>
                         <p className="text-[11px] text-slate-500 mt-1">Budget vs invoiced base</p>
                     </div>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="ent-card p-5 sm:p-6 min-h-[300px]">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="ent-card p-5 flex flex-col min-h-[300px]">
                     <h3 className="text-sm font-semibold text-slate-900 mb-5 flex items-center gap-2">
                         <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center">
                             <PieChart size={14} aria-hidden="true" />

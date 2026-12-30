@@ -117,9 +117,9 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
     if (loading) return <div className="p-12"><LoadingSpinner /></div>;
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-5 max-w-6xl mx-auto min-h-[580px] pb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-5 min-h-[560px] pb-12">
             {/* Sidebar List */}
-            <div className="ent-card p-0 flex flex-col h-full overflow-hidden">
+            <div className="ent-card p-0 flex flex-col max-h-64 lg:max-h-none lg:h-full overflow-hidden">
                 <div className="px-4 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center bg-slate-50/70">
                     <h3 className="text-sm font-semibold text-slate-900">Pages</h3>
                     <button
@@ -153,8 +153,8 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
             </div>
 
             {/* Editor Area */}
-            <div className="md:col-span-3 h-full flex flex-col">
-                <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <div className="lg:col-span-3 h-full flex flex-col min-w-0">
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
                     <div>
                         {activeNote ? (
                             <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -188,16 +188,13 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
                 </div>
 
                 <div className="ent-card p-0 flex-1 flex flex-col overflow-hidden">
-                    {/* Toolbar */}
-                    <div className="bg-white/60 border-b border-slate-900/[0.06] px-3 py-2 flex items-center gap-1.5">
-                        <button type="button" className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600"><strong className="font-serif text-xs">B</strong></button>
-                        <button type="button" className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600"><em className="font-serif text-xs">I</em></button>
-                        <button type="button" className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600"><span className="underline text-xs">U</span></button>
-                        <div className="w-px h-5 bg-slate-200 mx-1.5" aria-hidden="true" />
+                    {/* Page Title Header */}
+                    <div className="bg-white/75 border-b border-slate-900/[0.06] px-4 py-3 flex items-center gap-2.5">
                         <input
                             type="text"
-                            className="bg-transparent text-sm font-semibold text-slate-900 placeholder-slate-400 focus:outline-none flex-1 min-w-0"
-                            placeholder="Page title"
+                            aria-label="Wiki page title"
+                            className="bg-transparent text-base font-semibold text-slate-900 placeholder-slate-400 focus:outline-none flex-1 min-w-0"
+                            placeholder="Untitled wiki page..."
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                         />

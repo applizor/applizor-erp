@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 
 export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('');
@@ -30,9 +31,7 @@ export default function ForgotPasswordPage() {
             <div className="sm:mx-auto sm:w-full sm:max-w-md">
                 <div className="ent-card py-8 px-6 sm:px-9 space-y-6">
                     <div className="text-center">
-                        <div className="w-9 h-9 bg-[#111827] rounded-[10px] flex items-center justify-center mx-auto mb-4 shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
-                            <span className="text-[15px] font-bold text-white leading-none">A</span>
-                        </div>
+                        <ApplizorMark size="md" className="mx-auto mb-4" />
                         <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a]">
                             Reset your password
                         </h2>

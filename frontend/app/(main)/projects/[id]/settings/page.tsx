@@ -655,7 +655,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     }
 
     return (
-        <div className="space-y-6 max-w-5xl mx-auto pb-12">
+        <div className="space-y-6 pb-12">
 
             {/* 1. General Configuration */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

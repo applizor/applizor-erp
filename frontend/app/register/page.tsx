@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { auth, useAuth } from '@/lib/auth';
+import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -47,9 +48,7 @@ export default function RegisterPage() {
     <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
       <div className="ent-card max-w-md w-full space-y-6 p-7 sm:p-9">
         <div className="text-center">
-          <div className="w-9 h-9 bg-[#111827] rounded-[10px] flex items-center justify-center mx-auto mb-4 shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
-            <span className="text-[15px] font-bold text-white leading-none">A</span>
-          </div>
+          <ApplizorMark size="md" className="mx-auto mb-4" />
           <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a]">
             Create your account
           </h2>

@@ -3,6 +3,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 import {
     LayoutDashboard,
     Cpu,
@@ -385,9 +386,7 @@ export default function Sidebar() {
                 {/* Head: Jet-black Rounded-Square Monogram + Brand + Collapse Toggle */}
                 <div className={`flex items-center shrink-0 ${!isExpanded ? 'justify-center' : 'justify-between px-1'}`}>
                     <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-[10px] bg-[#111827] text-white flex items-center justify-center flex-shrink-0 font-bold text-[14px] shadow-[0_6px_14px_-5px_rgba(17,24,39,0.45)]">
-                            A
-                        </div>
+                        <ApplizorMark size="sm" dark={isDarkGlass} />
                         {isExpanded && (
                             <div className="overflow-hidden whitespace-nowrap">
                                 <h1 className={`text-[13.5px] font-semibold tracking-[-0.015em] leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>Applizor</h1>

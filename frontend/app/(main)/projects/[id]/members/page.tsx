@@ -25,6 +25,14 @@ import {
     type ProjectClientMemberRole,
 } from '@/lib/api/portal-team';
 import { Dialog } from '@/components/ui/Dialog';
+import {
+    MobileCard,
+    MobileCardActions,
+    MobileCardField,
+    MobileCardFields,
+    MobileCardHeader,
+    MobileCardList,
+} from '@/components/ui/MobileCardList';
 
 const CLIENT_ROLE_OPTIONS: { value: ProjectClientMemberRole; label: string }[] = [
     { value: 'manager', label: 'Client Manager' },
@@ -374,10 +382,10 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
 
     return (
         <>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-6xl mx-auto">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
                 {/* Left: Current Team */}
-                <div className="md:col-span-2 space-y-5">
+                <div className="lg:col-span-2 space-y-5 min-w-0">
                     <div className="ent-card p-0 overflow-hidden">
                         <div className="px-5 py-3.5 border-b border-slate-900/[0.06] bg-slate-50/70 flex justify-between items-center">
                             <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
@@ -414,8 +422,8 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                 const pct = Math.min(100, (points / 25) * 100);
                                 const barColor = points > 20 ? 'bg-rose-500' : points > 10 ? 'bg-amber-500' : 'bg-emerald-500';
                                 return (
-                                    <div key={member.id} className="p-4 sm:px-5 flex items-center justify-between gap-4 hover:bg-white/60 transition-colors group">
-                                        <div className="flex items-center gap-3.5 min-w-0">
+                                    <div key={member.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-white/60 transition-colors group">
+                                        <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                                             <div className="w-10 h-10 rounded-full bg-[#111827] text-white font-semibold text-xs flex items-center justify-center shrink-0">
                                                 {(member.employee.firstName?.[0] || '').toUpperCase()}
                                                 {(member.employee.lastName?.[0] || '').toUpperCase()}
@@ -493,7 +501,7 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
 
                             <div className="space-y-4">
                                 {/* Bulk Assign by Team */}
-                                <div className="p-3.5 bg-white/70 border border-slate-900/[0.08] rounded-xl space-y-2.5">
+                                <div className="space-y-2.5">
                                     <label className="ent-label flex items-center gap-1.5">
                                         <UsersIcon size={12} className="text-slate-600" aria-hidden="true" /> Assign whole team
                                     </label>
@@ -513,9 +521,10 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                     </button>
                                 </div>
 
-                                <div className="relative my-1 text-center">
-                                    <span className="text-xs font-medium text-slate-400 bg-white px-2.5 z-10 relative">or</span>
-                                    <hr className="absolute top-1/2 left-0 w-full -translate-y-1/2 border-slate-900/[0.06]" />
+                                <div className="flex items-center gap-3 text-xs font-medium text-slate-400">
+                                    <span className="h-px flex-1 bg-slate-200/80" aria-hidden="true" />
+                                    <span>or</span>
+                                    <span className="h-px flex-1 bg-slate-200/80" aria-hidden="true" />
                                 </div>
 
                                 <div className="ent-form-group">
@@ -596,7 +605,7 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
             </div>
 
             {/* Client Team (Portal Team) */}
-            <div className="ent-card p-0 overflow-hidden max-w-6xl mx-auto mt-5 mb-12">
+            <div className="ent-card p-0 overflow-hidden mt-5 mb-12">
                 <div className="px-5 py-3.5 border-b border-slate-900/[0.06] bg-slate-50/70 flex flex-wrap justify-between items-center gap-2">
                     <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                         <span className="w-7 h-7 rounded-full bg-violet-50 text-violet-700 inline-flex items-center justify-center">
@@ -692,52 +701,120 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                 No client team members have access to this project yet.
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="ent-table">
-                                    <thead>
-                                        <tr>
-                                            <th className="text-left">Member</th>
-                                            <th className="text-left">Role</th>
-                                            {CLIENT_FLAG_FIELDS.map((field) => (
-                                                <th key={field.key} className="text-center">
-                                                    {field.label}
-                                                </th>
-                                            ))}
-                                            <th className="text-right">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {clientMembers.map((member) => (
-                                            <tr key={member.id}>
-                                                <td>
-                                                    <div className="font-semibold text-slate-900">
-                                                        {member.clientTeamMember?.name || 'Client member'}
-                                                    </div>
-                                                    <div className="text-[11px] text-slate-500">
-                                                        {member.clientTeamMember?.email || ''}
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <CustomSelect
-                                                        value={member.role}
-                                                        onChange={(val) =>
-                                                            handleClientMemberRoleChange(member, val as ProjectClientMemberRole)
-                                                        }
-                                                        disabled={!canManageTeam || busyClientMemberId === member.id}
-                                                        searchable={false}
-                                                        className="min-w-[140px]"
-                                                        ariaLabel={`Role for ${member.clientTeamMember?.name || 'client member'}`}
-                                                        options={CLIENT_ROLE_OPTIONS.map((option) => ({
-                                                            label: option.label,
-                                                            value: option.value,
-                                                        }))}
-                                                    />
-                                                </td>
+                            <>
+                                <div className="ent-table-container hidden md:block">
+                                    <table className="ent-table w-full">
+                                        <caption className="sr-only">Client team members on this project</caption>
+                                        <thead>
+                                            <tr>
+                                                <th className="text-left">Member</th>
+                                                <th className="text-left">Role</th>
                                                 {CLIENT_FLAG_FIELDS.map((field) => (
-                                                    <td key={field.key} className="text-center">
+                                                    <th key={field.key} className="text-center">
+                                                        {field.label}
+                                                    </th>
+                                                ))}
+                                                <th className="text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {clientMembers.map((member) => (
+                                                <tr key={member.id}>
+                                                    <td>
+                                                        <div className="font-semibold text-slate-900">
+                                                            {member.clientTeamMember?.name || 'Client member'}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-500">
+                                                            {member.clientTeamMember?.email || ''}
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <CustomSelect
+                                                            value={member.role}
+                                                            onChange={(val) =>
+                                                                handleClientMemberRoleChange(member, val as ProjectClientMemberRole)
+                                                            }
+                                                            disabled={!canManageTeam || busyClientMemberId === member.id}
+                                                            searchable={false}
+                                                            className="min-w-[140px]"
+                                                            ariaLabel={`Role for ${member.clientTeamMember?.name || 'client member'}`}
+                                                            options={CLIENT_ROLE_OPTIONS.map((option) => ({
+                                                                label: option.label,
+                                                                value: option.value,
+                                                            }))}
+                                                        />
+                                                    </td>
+                                                    {CLIENT_FLAG_FIELDS.map((field) => (
+                                                        <td key={field.key} className="text-center">
+                                                            <input
+                                                                type="checkbox"
+                                                                className="rounded border-slate-300 text-[#111827] h-4 w-4"
+                                                                checked={member.flags[field.key]}
+                                                                onChange={(e) =>
+                                                                    handleClientMemberFlagChange(member, field.key, e.target.checked)
+                                                                }
+                                                                disabled={!canManageTeam || busyClientMemberId === member.id}
+                                                                aria-label={`${field.label} for ${member.clientTeamMember?.name || 'client member'}`}
+                                                            />
+                                                        </td>
+                                                    ))}
+                                                    <td className="text-right">
+                                                        {canManageTeam && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveClientMember(member)}
+                                                                disabled={busyClientMemberId === member.id}
+                                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                                                                title="Remove from project"
+                                                                aria-label={`Remove ${member.clientTeamMember?.name || 'client member'} from project`}
+                                                            >
+                                                                <Trash2 size={14} aria-hidden="true" />
+                                                            </button>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <MobileCardList label="Client team members">
+                                    {clientMembers.map((member) => (
+                                        <MobileCard key={member.id}>
+                                            <MobileCardHeader
+                                                primary={member.clientTeamMember?.name || 'Client member'}
+                                                secondary={member.clientTeamMember?.email || ''}
+                                            />
+                                            <MobileCardFields>
+                                                <MobileCardField
+                                                    label="Role"
+                                                    value={
+                                                        <CustomSelect
+                                                            value={member.role}
+                                                            onChange={(val) =>
+                                                                handleClientMemberRoleChange(member, val as ProjectClientMemberRole)
+                                                            }
+                                                            disabled={!canManageTeam || busyClientMemberId === member.id}
+                                                            searchable={false}
+                                                            className="w-full mt-1"
+                                                            ariaLabel={`Role for ${member.clientTeamMember?.name || 'client member'}`}
+                                                            options={CLIENT_ROLE_OPTIONS.map((option) => ({
+                                                                label: option.label,
+                                                                value: option.value,
+                                                            }))}
+                                                        />
+                                                    }
+                                                />
+                                            </MobileCardFields>
+                                            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-2">
+                                                {CLIENT_FLAG_FIELDS.map((field) => (
+                                                    <label
+                                                        key={field.key}
+                                                        className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700"
+                                                    >
                                                         <input
                                                             type="checkbox"
-                                                            className="rounded border-slate-300 text-[#111827] h-4 w-4"
+                                                            className="rounded border-slate-300 text-[#111827] h-3.5 w-3.5"
                                                             checked={member.flags[field.key]}
                                                             onChange={(e) =>
                                                                 handleClientMemberFlagChange(member, field.key, e.target.checked)
@@ -745,27 +822,27 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                                             disabled={!canManageTeam || busyClientMemberId === member.id}
                                                             aria-label={`${field.label} for ${member.clientTeamMember?.name || 'client member'}`}
                                                         />
-                                                    </td>
+                                                        {field.label}
+                                                    </label>
                                                 ))}
-                                                <td className="text-right">
-                                                    {canManageTeam && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleRemoveClientMember(member)}
-                                                            disabled={busyClientMemberId === member.id}
-                                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
-                                                            title="Remove from project"
-                                                            aria-label={`Remove ${member.clientTeamMember?.name || 'client member'} from project`}
-                                                        >
-                                                            <Trash2 size={14} aria-hidden="true" />
-                                                        </button>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                                            </div>
+                                            {canManageTeam && (
+                                                <MobileCardActions>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveClientMember(member)}
+                                                        disabled={busyClientMemberId === member.id}
+                                                        aria-label={`Remove ${member.clientTeamMember?.name || 'client member'} from project`}
+                                                        className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-rose-700 hover:bg-rose-100 disabled:opacity-50 inline-flex items-center gap-1"
+                                                    >
+                                                        <Trash2 size={11} aria-hidden="true" /> Remove
+                                                    </button>
+                                                </MobileCardActions>
+                                            )}
+                                        </MobileCard>
+                                    ))}
+                                </MobileCardList>
+                            </>
                         )}
                     </>
                 )}

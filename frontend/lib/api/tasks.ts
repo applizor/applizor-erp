@@ -79,6 +79,8 @@ export interface TaskListParams {
     search?: string;
     page?: number;
     limit?: number;
+    compact?: '1' | '0';
+    sort?: 'position' | 'updated';
     updatedFrom?: string;
     updatedTo?: string;
     dueFrom?: string;

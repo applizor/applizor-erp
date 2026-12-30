@@ -6,6 +6,7 @@ import { auth, useAuth } from '@/lib/auth';
 import { getBaseUrl } from '@/lib/utils/url';
 import { Chrome, ShieldAlert, KeyRound, Building2 } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 
 // Backend redirects here with ?error=<code>. Known Microsoft SSO codes get a
@@ -101,9 +102,7 @@ function LoginContent() {
         {/* Left Form Panel */}
         <div className="md:col-span-6 p-7 sm:p-10 space-y-6 bg-white/[0.78]">
           <div className="flex items-center gap-2.5 mb-2">
-            <div className="w-8 h-8 bg-[#111827] rounded-full flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
-              <span className="text-[14px] font-bold text-white leading-none">A</span>
-            </div>
+            <ApplizorMark size="sm" />
             <div>
               <p className="text-[14px] font-semibold tracking-[-0.02em] text-[#0f172a] leading-tight">Applizor</p>
               <p className="text-[11px] text-[#64748b] leading-tight">Softech ERP</p>

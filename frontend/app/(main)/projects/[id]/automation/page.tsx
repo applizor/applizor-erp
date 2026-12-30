@@ -137,7 +137,7 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
     }
 
     return (
-        <div className="max-w-5xl mx-auto space-y-5 pb-12">
+        <div className="space-y-5 pb-12">
             <div className="flex flex-wrap justify-between items-center gap-4">
                 <div className="flex items-start sm:items-center gap-3">
                     <span className="w-9 h-9 rounded-full bg-violet-50 text-violet-700 inline-flex items-center justify-center shrink-0">
@@ -185,10 +185,10 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                     </button>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 gap-3.5">
+                <div className="grid grid-cols-1 gap-3">
                     {rules.map(rule => (
-                        <div key={rule.id} className="ent-card ent-card-interactive p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 group">
-                            <div className="flex items-start gap-3.5 min-w-0">
+                        <div key={rule.id} className="ent-card ent-card-interactive p-4 sm:px-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group">
+                            <div className="flex items-start gap-3.5 min-w-0 flex-1 w-full">
                                 <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${rule.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
                                     <Zap size={18} aria-hidden="true" />
                                 </div>
@@ -238,7 +238,7 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-3 self-end md:self-center shrink-0">
+                            <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-3 md:pt-0 border-t md:border-t-0 border-slate-100 shrink-0">
                                 <span className={`ent-badge ${rule.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
                                     {rule.isActive ? 'Active' : 'Inactive'}
                                 </span>

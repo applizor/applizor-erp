@@ -1,5 +1,7 @@
 'use client';
 
+import { ApplizorMark } from '@/components/ui/ApplizorLogo';
+
 interface PortalAuthScreenProps {
   title: string;
   subtitle?: string;
@@ -25,9 +27,7 @@ export default function PortalAuthScreen({
           {/* Left Form Panel */}
           <div className="md:col-span-6 p-7 sm:p-10 space-y-6 bg-white/[0.78]">
             <div className="flex items-center gap-2.5 mb-1">
-              <div className="w-8 h-8 bg-[#111827] rounded-full flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)] shrink-0">
-                <span className="text-[14px] font-bold text-white leading-none">A</span>
-              </div>
+              <ApplizorMark size="sm" />
               <div>
                 <p className="text-[14px] font-semibold tracking-[-0.02em] text-[#0f172a] leading-tight">
                   Applizor
@@ -112,9 +112,7 @@ export default function PortalAuthScreen({
     <div className="min-h-screen flex items-center justify-center p-4 md:p-6">
       <div className="w-full max-w-md rounded-[14px] border border-white bg-white/[0.84] py-8 px-6 sm:px-9 shadow-[0_28px_64px_-20px_rgba(15,23,42,0.16),0_4px_16px_-4px_rgba(15,23,42,0.05)]">
         <div className="flex items-center justify-center gap-2.5">
-          <div className="w-9 h-9 bg-[#111827] rounded-full flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)] shrink-0">
-            <span className="text-[15px] font-bold text-white leading-none">A</span>
-          </div>
+          <ApplizorMark size="md" />
           <div className="text-left">
             <p className="text-[14.5px] font-semibold text-[#0f172a] tracking-[-0.02em] leading-tight">
               Applizor

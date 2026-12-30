@@ -1657,7 +1657,7 @@ export const getTaskCounts = async (req: AuthRequest, res: Response) => {
             where = { AND: [where, { projectId: String(projectId) }] };
         }
 
-        if (sprintId && sprintId !== 'all') where.sprintId = String(sprintId);
+        applySprintIdFilter(where, sprintId);
 
         // Apply same filters as getTasks for accurate counts
         const { type, priority, assigneeId, search, updatedFrom, updatedTo, dueFrom, dueTo } = req.query;
@@ -1711,6 +1711,24 @@ function buildDateRangeFilter(from?: unknown, to?: unknown): { gte?: Date; lte?:
     return range.gte || range.lte ? range : null;
 }
 
+/** Shared sprintId filter: supports `none`/`null`/`unassigned` (backlog) and comma-separated IDs. */
+function applySprintIdFilter(where: any, sprintId: unknown) {
+    if (!sprintId || sprintId === 'all') return;
+    const raw = String(sprintId).trim();
+    if (!raw || raw === 'all') return;
+    if (raw === 'none' || raw === 'null' || raw === 'unassigned') {
+        where.sprintId = null;
+        return;
+    }
+    if (raw.includes(',')) {
+        const ids = raw.split(',').map((s) => s.trim()).filter(Boolean);
+        if (ids.length === 1) where.sprintId = ids[0];
+        else if (ids.length > 1) where.sprintId = { in: ids };
+        return;
+    }
+    where.sprintId = raw;
+}
+
 /**
  * P3b: list aur CSV export dono ke liye same scope + filters.
  * `null` = caller ko koi task nahi dikh sakta (empty response).
@@ -1733,7 +1751,7 @@ async function buildTaskListWhere(req: AuthRequest, query: any): Promise<{ where
     };
 
     // Apply global filters
-    if (sprintId && sprintId !== 'all') where.sprintId = String(sprintId);
+    applySprintIdFilter(where, sprintId);
     if (type && type !== 'all') where.type = String(type);
     if (priority && priority !== 'all') where.priority = String(priority);
     if (search) {
@@ -1832,8 +1850,8 @@ async function buildTaskListWhere(req: AuthRequest, query: any): Promise<{ where
 
 export const getTasks = async (req: AuthRequest, res: Response) => {
     try {
-        console.log('GET /tasks query:', req.query);
-        const { page, limit } = req.query;
+        const { page, limit, compact, sort } = req.query;
+        const isCompact = compact === '1' || compact === 'true';
 
         const effectivePage = parseInt(page as string) || 1;
         // Cap at 1000 so board export / bulk fetches stay bounded
@@ -1848,47 +1866,57 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
         const totalTasks = await prisma.task.count({ where });
         const totalPages = Math.ceil(totalTasks / effectiveLimit);
 
+        const orderBy =
+            sort === 'position'
+                ? [{ position: 'asc' as const }, { updatedAt: 'desc' as const }]
+                : [{ updatedAt: 'desc' as const }, { position: 'asc' as const }];
+
+        const compactInclude = {
+            assignee: { select: { id: true, firstName: true, lastName: true } },
+            assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+            epic: { select: { id: true, title: true } },
+            _count: { select: { comments: true, documents: true, subtasks: true } },
+            comments: {
+                orderBy: { createdAt: 'desc' as const },
+                take: 1,
+                select: { clientId: true, clientMemberId: true, userId: true },
+            },
+        };
+
+        const fullInclude = {
+            ...compactInclude,
+            project: { select: { id: true, name: true } },
+            sprint: { select: { id: true, name: true } },
+            clientAssignees: {
+                include: {
+                    clientTeamMember: { select: { id: true, name: true, email: true } },
+                },
+            },
+            // P3a item 1: blocker info (sirf blocking relation types, minimal fields).
+            linksAsSource: {
+                where: { relationType: 'blocked_by' },
+                select: { relationType: true, targetTask: { select: { status: true } } },
+            },
+            linksAsTarget: {
+                where: { relationType: 'blocks' },
+                select: { relationType: true, sourceTask: { select: { status: true } } },
+            },
+            // P3 item 27: custom field values + checklist rollup.
+            customFieldValues: {
+                include: { definition: { select: { key: true, name: true, type: true } } },
+            },
+            checklistItems: {
+                select: { id: true, title: true, isDone: true, order: true },
+                orderBy: [{ order: 'asc' as const }, { createdAt: 'asc' as const }],
+            },
+        };
+
         const tasks = await prisma.task.findMany({
             where,
-            // Latest activity first so Kanban columns surface recent work; pagination stays consistent.
-            orderBy: [{ updatedAt: 'desc' }, { position: 'asc' }],
+            orderBy,
             skip,
             take: effectiveLimit,
-            include: {
-                project: { select: { id: true, name: true } },
-                sprint: { select: { id: true, name: true } },
-                assignee: { select: { id: true, firstName: true, lastName: true } },
-                assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
-                clientAssignees: {
-                    include: {
-                        clientTeamMember: { select: { id: true, name: true, email: true } }
-                    }
-                },
-                epic: { select: { id: true, title: true } },
-                _count: { select: { comments: true, documents: true, subtasks: true } },
-                // P3a item 1: blocker info (sirf blocking relation types, minimal fields).
-                linksAsSource: {
-                    where: { relationType: 'blocked_by' },
-                    select: { relationType: true, targetTask: { select: { status: true } } },
-                },
-                linksAsTarget: {
-                    where: { relationType: 'blocks' },
-                    select: { relationType: true, sourceTask: { select: { status: true } } },
-                },
-                comments: {
-                    orderBy: { createdAt: 'desc' },
-                    take: 1,
-                    select: { clientId: true, clientMemberId: true, userId: true }
-                },
-                // P3 item 27: custom field values + checklist rollup.
-                customFieldValues: {
-                    include: { definition: { select: { key: true, name: true, type: true } } },
-                },
-                checklistItems: {
-                    select: { id: true, title: true, isDone: true, order: true },
-                    orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
-                }
-            }
+            include: isCompact ? compactInclude : fullInclude,
         });
 
         const tasksWithUnansweredComments = tasks.map(task => {
@@ -1897,6 +1925,12 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
                 ? (lastComment.clientId !== null || lastComment.clientMemberId !== null) && lastComment.userId === null
                 : false;
             const { comments, linksAsSource, linksAsTarget, customFieldValues, checklistItems, ...rest } = task as any;
+            if (isCompact) {
+                return {
+                    ...rest,
+                    hasUnansweredComment: isClientComment,
+                };
+            }
             const blockerCount = computeBlockerCount(linksAsSource, linksAsTarget);
             const checklist = checklistItems || [];
             return {

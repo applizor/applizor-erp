@@ -24,6 +24,7 @@ import {
     Sparkles,
 } from 'lucide-react';
 import PortalNotificationCenter from '@/components/portal/PortalNotificationCenter';
+import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { RouteTransition } from '@/components/ui/RouteTransition';
 import { useTheme, type AppTheme } from '@/context/ThemeContext';
@@ -343,9 +344,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         onClick={() => setIsSidebarOpen(false)}
                         className="flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 rounded-lg"
                     >
-                        <div className="w-8 h-8 bg-[#111827] rounded-[10px] flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
-                            <span className="text-[14px] font-bold text-white leading-none">A</span>
-                        </div>
+                        <ApplizorMark size="sm" dark={isDarkGlass} />
                         <div className="min-w-0">
                             <h1 className={`text-[14px] font-semibold tracking-[-0.02em] leading-tight truncate ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>Applizor</h1>
                             <p className={`text-[11px] font-normal leading-tight truncate ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Client Portal</p>

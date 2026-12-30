@@ -8,6 +8,7 @@ import NotificationCenter from './NotificationCenter';
 import { useTheme, AppTheme } from '@/context/ThemeContext';
 import { useSocket } from '@/context/SocketContext';
 import { CommandPalette } from './ui/CommandPalette';
+import { ApplizorMark } from './ui/ApplizorLogo';
 import { formatTime, formatDuration } from '@/lib/format';
 
 const THEME_OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
@@ -241,9 +242,7 @@ export default function TopHeader() {
                     <Menu size={20} aria-hidden="true" />
                 </button>
                 <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 bg-[#111827] rounded-lg flex items-center justify-center text-white text-xs font-bold">
-                        A
-                    </div>
+                    <ApplizorMark size="xs" />
                     <span className="text-[14.5px] font-semibold tracking-tight text-[#0f172a]">Applizor</span>
                 </div>
             </div>
