@@ -3584,6 +3584,7 @@ model ApiCollection {
   documentation  String?
   collectionAuth Json?
   variables      Json? // [{ key, value, secret?, enabled?, description? }]
+  scripts        Json? // { preRequest?: string; postResponse?: string }
   order          Int
   version        Int                   @default(1)
   createdById    String?
@@ -3606,6 +3607,7 @@ model ApiFolder {
   description   String?
   documentation String?
   folderAuth    Json?
+  scripts       Json? // { preRequest?: string; postResponse?: string }
   order         Int
   version       Int               @default(1)
   createdAt     DateTime          @default(now())
@@ -3630,9 +3632,11 @@ model ApiRequest {
   url           String
   headers       Json?
   queryParams   Json?
+  pathParams    Json?
   body          Json?
   auth          Json?
   examples      Json? // saved response examples [{ id, name, status, headers, body, createdAt }]
+  scripts       Json? // { preRequest?: string; postResponse?: string }
   documentation String?
   order         Int
   version       Int           @default(1)

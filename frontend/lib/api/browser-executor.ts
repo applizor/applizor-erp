@@ -11,7 +11,7 @@
  * Supports:
  * - Dynamic variables: `{{$guid}}`, `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`
  * - Environment variable substitution `{{var}}`
- * - Path params `:id` substitution
+ * - Path params (`:id` & `{id}`) substitution + deduplicated query param overrides
  * - Headers, query params, auth (bearer/basic/api-key/oauth2), raw/JSON/urlencoded/formdata/graphql bodies
  * - Chrome Local Network Access (`targetAddressSpace: 'loopback' | 'local'`) when supported
  * - Actionable error messages for CORS, Chrome LNA prompts, Mixed Content, and Connection Refused
@@ -24,6 +24,7 @@ export interface BrowserExecuteInput {
     url: string;
     headers?: ApiKeyValue[];
     queryParams?: ApiKeyValue[];
+    pathParams?: ApiKeyValue[];
     body?: ApiRequestBody | null;
     auth?: ApiAuth | null;
     variables?: Record<string, string>;
@@ -102,14 +103,83 @@ function detectTargetAddressSpace(rawUrl: string): 'loopback' | 'local' | undefi
 
 const MAX_BROWSER_RESPONSE_BYTES = 2 * 1024 * 1024;
 
+function applyPathParamsToUrl(
+    urlStr: string,
+    pathParams: Map<string, string>,
+    fallbackVars: Record<string, string>,
+): string {
+    const schemeIdx = urlStr.indexOf('://');
+    if (schemeIdx === -1) return urlStr;
+    const afterAuthority = urlStr.slice(schemeIdx + 3);
+    const slashIdx = afterAuthority.indexOf('/');
+    if (slashIdx === -1) return urlStr;
+
+    const pathStart = schemeIdx + 3 + slashIdx;
+    const originPart = urlStr.slice(0, pathStart);
+    const remainder = urlStr.slice(pathStart);
+    const queryIdx = remainder.search(/[?#]/);
+    const pathPart = queryIdx === -1 ? remainder : remainder.slice(0, queryIdx);
+    const tailPart = queryIdx === -1 ? '' : remainder.slice(queryIdx);
+
+    const lookup = (name: string): string | undefined => {
+        if (pathParams.has(name)) return pathParams.get(name);
+        if (Object.prototype.hasOwnProperty.call(fallbackVars, name)) return fallbackVars[name];
+        return undefined;
+    };
+
+    let replacedPath = pathPart.replace(/\/:([A-Za-z_][A-Za-z0-9_-]*)/g, (full, paramName: string) => {
+        const val = lookup(paramName);
+        return val !== undefined ? `/${encodeURIComponent(val)}` : full;
+    });
+    replacedPath = replacedPath.replace(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_-]*)\}(?!\})/g, (full, paramName: string) => {
+        const val = lookup(paramName);
+        return val !== undefined ? encodeURIComponent(val) : full;
+    });
+
+    return originPart + replacedPath + tailPart;
+}
+
 export async function executeInBrowser(input: BrowserExecuteInput, signal?: AbortSignal): Promise<ApiExecutionResult> {
     const vars = input.variables ?? {};
     const method = (input.method || 'GET').toUpperCase();
-    const rawUrl = substituteVars((input.url || '').trim(), vars);
+    const substitutedRawUrl = substituteVars((input.url || '').trim(), vars);
 
-    if (!rawUrl) {
+    if (!substitutedRawUrl) {
         return { status: null, durationMs: 0, size: 0, headers: {}, body: '', error: 'URL is required' };
     }
+
+    // Collect explicit pathParams first, falling back to any legacy `:param` query rows.
+    const pathParamsMap = new Map<string, string>();
+    const disabledQueryKeys = new Set<string>();
+    const extraQueryPairs: Array<[string, string]> = [];
+
+    for (const row of input.pathParams ?? []) {
+        if (row.enabled === false || !row.key?.trim()) continue;
+        const cleanKey = row.key.trim().replace(/^:+/, '');
+        if (!cleanKey) continue;
+        pathParamsMap.set(cleanKey, substituteVars(row.value ?? '', vars));
+    }
+
+    for (const row of input.queryParams ?? []) {
+        const trimmedKey = row.key?.trim() ?? '';
+        if (!trimmedKey) continue;
+        if (row.enabled === false) {
+            if (!trimmedKey.startsWith(':')) {
+                disabledQueryKeys.add(substituteVars(trimmedKey, vars));
+            }
+            continue;
+        }
+        if (trimmedKey.startsWith(':') && trimmedKey.length > 1) {
+            const pKey = trimmedKey.slice(1);
+            if (!pathParamsMap.has(pKey)) {
+                pathParamsMap.set(pKey, substituteVars(row.value ?? '', vars));
+            }
+            continue;
+        }
+        extraQueryPairs.push([substituteVars(trimmedKey, vars), substituteVars(row.value ?? '', vars)]);
+    }
+
+    const rawUrl = applyPathParamsToUrl(substitutedRawUrl, pathParamsMap, vars);
 
     let parsed: URL;
     try {
@@ -136,24 +206,29 @@ export async function executeInBrowser(input: BrowserExecuteInput, signal?: Abor
         };
     }
 
-    // Substitute path params (:id) when matching query/variable key exists
-    parsed.pathname = parsed.pathname.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (match, paramName: string) => {
-        if (Object.prototype.hasOwnProperty.call(vars, paramName)) {
-            return encodeURIComponent(vars[paramName]);
+    // Merge query params: strip disabled keys, replace overridden keys cleanly, preserve repeats.
+    const activeExtraKeys = new Set(extraQueryPairs.map(([k]) => k));
+    const mergedPairs: Array<[string, string]> = Array.from(parsed.searchParams.entries()).filter(
+        ([k]) => activeExtraKeys.has(k) || !disabledQueryKeys.has(k),
+    );
+    const initialCount = mergedPairs.length;
+    const replacedKeys = new Set<string>();
+    for (const [k, v] of extraQueryPairs) {
+        const exactIdx = mergedPairs.findIndex(
+            (pair, idx) => idx < initialCount && pair[0] === k && pair[1] === v,
+        );
+        if (exactIdx !== -1) continue;
+        const existingIdx = mergedPairs.findIndex((pair, idx) => idx < initialCount && pair[0] === k);
+        if (existingIdx !== -1 && !replacedKeys.has(k)) {
+            mergedPairs[existingIdx] = [k, v];
+            replacedKeys.add(k);
+            continue;
         }
-        return match;
-    });
-
-    // Apply query params without duplicating identical keys already in URL
-    const existingKeys = new Set(Array.from(parsed.searchParams.keys()));
-    for (const row of input.queryParams ?? []) {
-        if (row.enabled === false || !row.key?.trim()) continue;
-        const k = substituteVars(row.key.trim(), vars);
-        const v = substituteVars(row.value ?? '', vars);
-        if (!existingKeys.has(k)) {
-            parsed.searchParams.append(k, v);
-        }
+        mergedPairs.push([k, v]);
     }
+    parsed.search = mergedPairs.length > 0
+        ? `?${mergedPairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')}`
+        : '';
 
     const headers: Record<string, string> = {};
     for (const row of input.headers ?? []) {

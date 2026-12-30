@@ -205,6 +205,7 @@ type ExecutionInput = {
     body?: unknown;
     auth?: unknown;
     environmentId?: string;
+    runtimeVariables?: Record<string, string>;
     timeoutMs?: number;
     followRedirects?: boolean;
 };
@@ -234,6 +235,25 @@ function parseTimeoutMs(value: unknown): number {
     return Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, Math.round(n)));
 }
 
+function optionalRuntimeVariables(value: unknown): Record<string, string> | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'object' || Array.isArray(value)) {
+        throw new ExecutionValidationError('runtimeVariables must be a flat key-value object');
+    }
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length > 200) {
+        throw new ExecutionValidationError('runtimeVariables must have at most 200 entries');
+    }
+    const out: Record<string, string> = {};
+    for (const [rawKey, rawVal] of entries) {
+        const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+        if (!key || isUnsafeKey(key)) continue;
+        if (rawVal === undefined || rawVal === null) continue;
+        out[key] = typeof rawVal === 'string' ? rawVal : String(rawVal);
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function parseExecutionInput(body: unknown): ExecutionInput {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw new ExecutionValidationError('Invalid request body');
@@ -253,6 +273,7 @@ function parseExecutionInput(body: unknown): ExecutionInput {
         body: raw.body,
         auth: raw.auth,
         environmentId: optionalEnvironmentId(raw.environmentId),
+        runtimeVariables: optionalRuntimeVariables(raw.runtimeVariables),
         timeoutMs: parseTimeoutMs(raw.timeoutMs),
         followRedirects: raw.followRedirects === true,
     };
@@ -351,6 +372,16 @@ async function loadVariables(
 
     appendVariableRows(environment.variables, loaded, 'environment variable', true);
     return loaded;
+}
+
+function applyRuntimeVariables(loaded: LoadedVariables, runtimeVars: Record<string, string> | undefined): void {
+    if (!runtimeVars) return;
+    for (const [key, val] of Object.entries(runtimeVars)) {
+        if (!key || isUnsafeKey(key)) continue;
+        // Caller-supplied runtime values are explicitly non-secret overrides from pre-request scripts.
+        loaded.variables.set(key, val);
+        loaded.secretVarKeys.delete(key);
+    }
 }
 
 function resolveDynamicVariable(key: string): string | undefined {
@@ -623,16 +654,28 @@ function applyPathParamsToUrl(urlStr: string, pathParams: Map<string, string>): 
     const pathPart = queryIdx === -1 ? remainder : remainder.slice(0, queryIdx);
     const tailPart = queryIdx === -1 ? '' : remainder.slice(queryIdx);
 
-    const replacedPath = pathPart.replace(/\/:([A-Za-z_][A-Za-z0-9_-]*)/g, (full, paramName: string) => {
+    // Replace both `:param` and single-brace `{param}` segments (ignoring `{{envVar}}`).
+    let replacedPath = pathPart.replace(/\/:([A-Za-z_][A-Za-z0-9_-]*)/g, (full, paramName: string) => {
         if (!pathParams.has(paramName)) return full;
         return `/${encodeURIComponent(pathParams.get(paramName)!)}`;
+    });
+    replacedPath = replacedPath.replace(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_-]*)\}(?!\})/g, (full, paramName: string) => {
+        if (!pathParams.has(paramName)) return full;
+        return encodeURIComponent(pathParams.get(paramName)!);
     });
 
     return originPart + replacedPath + tailPart;
 }
 
-function appendQueryParamsDeduplicated(parsed: URL, extraPairs: Array<[string, string]>): void {
-    const existingPairs: Array<[string, string]> = Array.from(parsed.searchParams.entries());
+function appendQueryParamsDeduplicated(
+    parsed: URL,
+    extraPairs: Array<[string, string]>,
+    disabledKeys: Set<string> = new Set(),
+): void {
+    const activeKeys = new Set(extraPairs.map(([k]) => k));
+    const existingPairs: Array<[string, string]> = Array.from(parsed.searchParams.entries()).filter(
+        ([k]) => activeKeys.has(k) || !disabledKeys.has(k),
+    );
     const initialCount = existingPairs.length;
     const replacedKeys = new Set<string>();
 
@@ -735,16 +778,20 @@ function applyAuth(
 
     if (type === 'bearer' || type === 'bearertoken') {
         const token = substituteVariables(readAuthSecret(auth, 'token', unmaskObj), loaded, opts);
-        deleteHeader(headers, 'authorization');
-        if (token) setHeader(headers, 'Authorization', `Bearer ${token}`);
+        if (token) {
+            deleteHeader(headers, 'authorization');
+            setHeader(headers, 'Authorization', `Bearer ${token}`);
+        }
         return { hasAuth: Boolean(token), authType: 'bearer' };
     }
 
     if (type === 'oauth2') {
         const field = auth.accessToken ? 'accessToken' : auth.token !== undefined ? 'token' : 'accessToken';
         const token = substituteVariables(readAuthSecret(auth, field, unmaskObj), loaded, opts);
-        deleteHeader(headers, 'authorization');
-        if (token) setHeader(headers, 'Authorization', `Bearer ${token}`);
+        if (token) {
+            deleteHeader(headers, 'authorization');
+            setHeader(headers, 'Authorization', `Bearer ${token}`);
+        }
         return { hasAuth: Boolean(token), authType: 'oauth2' };
     }
 
@@ -1080,6 +1127,17 @@ function composeOutboundRequest(
     }
 
     // Normalize queryParams and extract any `:param` entries as path param defaults.
+    const rawQueryInput = input.queryParams !== undefined ? input.queryParams : storedRequest ? source.queryParams : undefined;
+    const disabledQueryKeys = new Set<string>();
+    if (Array.isArray(rawQueryInput)) {
+        for (const item of rawQueryInput) {
+            if (item && typeof item === 'object' && !Array.isArray(item) && (item as any).enabled === false) {
+                const k = typeof (item as any).key === 'string' ? (item as any).key.trim() : '';
+                if (k) disabledQueryKeys.add(k);
+            }
+        }
+    }
+
     const sourceQueryPairs = storedRequest ? normalizePairs(source.queryParams, 'queryParams') : [];
     const rawQueryPairs =
         input.queryParams !== undefined
@@ -1105,9 +1163,15 @@ function composeOutboundRequest(
         filteredQueryPairs.push([key, value]);
     }
 
-    if (input.pathParams !== undefined) {
-        const pathParamOpts: SubstituteOptions = { disallowSecrets: !canUseSecretsInOverrides };
-        for (const [rawKey, value] of normalizePairs(input.pathParams, 'pathParams')) {
+    const sourcePathPairs = storedRequest ? normalizePairs(source.pathParams, 'pathParams') : [];
+    const effectivePathPairs =
+        input.pathParams !== undefined ? normalizePairs(input.pathParams, 'pathParams') : sourcePathPairs;
+    if (effectivePathPairs.length > 0) {
+        const pathOverridden =
+            !storedRequest ||
+            (input.pathParams !== undefined && stableSerialize(effectivePathPairs) !== stableSerialize(sourcePathPairs));
+        const pathParamOpts: SubstituteOptions = { disallowSecrets: pathOverridden && !canUseSecretsInOverrides };
+        for (const [rawKey, value] of effectivePathPairs) {
             const cleanKey = rawKey.startsWith(':') ? rawKey.slice(1) : rawKey;
             if (!cleanKey || isUnsafeKey(cleanKey)) continue;
             pathParamsMap.set(cleanKey, substituteVariables(value, loaded, pathParamOpts));
@@ -1174,7 +1238,7 @@ function composeOutboundRequest(
     let url: string;
     try {
         const parsed = new URL(urlWithPathParams);
-        appendQueryParamsDeduplicated(parsed, substitutedQuery);
+        appendQueryParamsDeduplicated(parsed, substitutedQuery, disabledQueryKeys);
         url = parsed.toString();
     } catch {
         throw new ExecutionValidationError('url must be a valid absolute URL');
@@ -1873,6 +1937,7 @@ export const executeRequest = async (req: ApiExecutionRequest, res: Response) =>
             input.environmentId,
             collection?.variables,
         );
+        applyRuntimeVariables(loadedVars, input.runtimeVariables);
 
         // 3. Compose & validate outbound request (secret exfiltration, auth inheritance, headers).
         const outbound = composeOutboundRequest(

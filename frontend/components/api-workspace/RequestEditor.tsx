@@ -44,10 +44,12 @@ import {
     type ApiRequestInput,
     type ApiRequestSummary,
     type ApiSavedExample,
+    type ApiScripts,
 } from '@/lib/api/api-workspace';
 import { isLocalOrPrivateUrl } from '@/lib/api/browser-executor';
 import { KeyValueEditor, newKeyValueRow, type KeyValueRow } from './KeyValueEditor';
 import { MarkdownDocPanel } from './MarkdownView';
+import { ScriptsEditorPanel } from './ScriptsEditorPanel';
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 const HEADER_PRESETS = [
@@ -72,7 +74,127 @@ const METHOD_COLORS: Record<string, string> = {
 };
 
 export type ExecutionMode = 'server' | 'browser';
-type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'docs' | 'examples' | 'settings';
+type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts' | 'docs' | 'examples' | 'settings';
+
+function splitUrlParts(rawUrl: string): { base: string; query: string; hash: string } {
+    const hashIdx = rawUrl.indexOf('#');
+    const withoutHash = hashIdx === -1 ? rawUrl : rawUrl.slice(0, hashIdx);
+    const hash = hashIdx === -1 ? '' : rawUrl.slice(hashIdx);
+    const qIdx = withoutHash.indexOf('?');
+    const base = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
+    const query = qIdx === -1 ? '' : withoutHash.slice(qIdx + 1);
+    return { base, query, hash };
+}
+
+function safeDecodeQueryPart(str: string): string {
+    if (!str) return '';
+    try {
+        return decodeURIComponent(str.replace(/\+/g, ' '));
+    } catch {
+        return str;
+    }
+}
+
+function encodeDisplayQueryPart(str: string): string {
+    if (!str) return '';
+    return str
+        .replace(/%/g, '%25')
+        .replace(/#/g, '%23')
+        .replace(/&/g, '%26')
+        .replace(/=/g, '%3D')
+        .replace(/\+/g, '%2B')
+        .replace(/ /g, '%20');
+}
+
+function parseQueryStringToPairs(query: string): Array<{ key: string; value: string }> {
+    if (!query) return [];
+    const pairs: Array<{ key: string; value: string }> = [];
+    for (const part of query.split('&')) {
+        if (!part) continue;
+        const eqIdx = part.indexOf('=');
+        const rawKey = eqIdx === -1 ? part : part.slice(0, eqIdx);
+        const rawVal = eqIdx === -1 ? '' : part.slice(eqIdx + 1);
+        const key = safeDecodeQueryPart(rawKey);
+        const value = safeDecodeQueryPart(rawVal);
+        if (!key && !value) continue;
+        pairs.push({ key, value });
+    }
+    return pairs;
+}
+
+function buildUrlFromParts(base: string, rows: KeyValueRow[], hash = ''): string {
+    const active = rows.filter((r) => r.enabled !== false && (r.key.trim() !== '' || r.value !== ''));
+    if (active.length === 0) return `${base}${hash}`;
+    const qs = active
+        .map((r) => `${encodeDisplayQueryPart(r.key.trim())}=${encodeDisplayQueryPart(r.value ?? '')}`)
+        .join('&');
+    return `${base}?${qs}${hash}`;
+}
+
+function extractPathVarNames(rawUrl: string): string[] {
+    const base = splitUrlParts(rawUrl).base.trim();
+    if (!base) return [];
+    let pathPart = '';
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(base)) {
+        const withoutScheme = base.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '');
+        const slashIdx = withoutScheme.indexOf('/');
+        pathPart = slashIdx === -1 ? '' : withoutScheme.slice(slashIdx);
+    } else if (/^\{\{[^}]+\}\}(?::\d+)?/.test(base)) {
+        const afterVarAuth = base.replace(/^\{\{[^}]+\}\}(?::\d+)?/, '');
+        const slashIdx = afterVarAuth.indexOf('/');
+        pathPart = slashIdx === -1 ? '' : afterVarAuth.slice(slashIdx);
+    } else if (base.startsWith('/')) {
+        pathPart = base;
+    } else {
+        const slashIdx = base.indexOf('/');
+        pathPart = slashIdx === -1 ? '' : base.slice(slashIdx);
+    }
+    if (!pathPart) return [];
+    const out = new Set<string>();
+    const withoutDoubleBraces = pathPart.replace(/\{\{[^}]*\}\}/g, '');
+    for (const m of withoutDoubleBraces.matchAll(/:([A-Za-z_][A-Za-z0-9_-]*)/g)) {
+        out.add(m[1]);
+    }
+    for (const m of withoutDoubleBraces.matchAll(/\{([A-Za-z_][A-Za-z0-9_-]*)\}/g)) {
+        out.add(m[1]);
+    }
+    return Array.from(out);
+}
+
+function mergeDetectedPathRows(prev: KeyValueRow[], detectedKeys: string[]): KeyValueRow[] {
+    const detectedSet = new Set(detectedKeys);
+    const seen = new Set<string>();
+    const next: KeyValueRow[] = [];
+
+    for (const row of prev) {
+        const cleanKey = row.key.trim().replace(/^:+/, '');
+        const hasManualContent = Boolean(row.value.trim() || row.description?.trim());
+        if (cleanKey && !detectedSet.has(cleanKey) && !hasManualContent) {
+            continue;
+        }
+        next.push(cleanKey !== row.key ? { ...row, key: cleanKey } : row);
+        if (cleanKey) seen.add(cleanKey);
+    }
+
+    for (const key of detectedKeys) {
+        if (!seen.has(key)) {
+            next.push(newKeyValueRow({ key, value: '', enabled: true }));
+            seen.add(key);
+        }
+    }
+    return next;
+}
+
+function normalizeScriptsValue(raw: unknown): ApiScripts {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { preRequest: '', postResponse: '' };
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+        preRequest: typeof obj.preRequest === 'string' ? obj.preRequest : '',
+        postResponse: typeof obj.postResponse === 'string' ? obj.postResponse : '',
+    };
+}
 
 export interface RequestEditorProps {
     summary: ApiRequestSummary;
@@ -92,13 +214,16 @@ export interface RequestEditorProps {
         url: string;
         headers: ApiKeyValue[];
         queryParams: ApiKeyValue[];
+        pathParams: ApiKeyValue[];
         body: ApiRequestBody | null;
         auth: ApiAuth;
+        scripts: ApiScripts;
         timeoutMs: number;
         followRedirects: boolean;
         mode: ExecutionMode;
         isDirty?: boolean;
     }) => void;
+    externalPostScriptAppend?: { seq: number; code: string } | null;
     onDuplicate?: () => Promise<void> | void;
     onDelete?: () => Promise<void> | void;
     onCopyCurl?: () => Promise<void> | void;
@@ -243,11 +368,13 @@ export function RequestEditor({
     onCopyCurl,
     onDirtyChange,
     onRemoveExample,
+    externalPostScriptAppend,
 }: RequestEditorProps) {
     const toast = useToast();
     const { confirm } = useConfirm();
     const canEdit = hasApiAccess(myAccess, 'edit');
     const canExecute = hasApiAccess(myAccess, 'execute');
+    const canEditParamsForRun = canEdit || canExecute;
     const canDelete = hasApiAccess(myAccess, 'manage');
 
     const [activeTab, setActiveTab] = useState<EditorTab>('params');
@@ -255,29 +382,67 @@ export function RequestEditor({
     const [method, setMethod] = useState(summary.method);
     const [url, setUrl] = useState(summary.url ?? '');
     const [paramRows, setParamRows] = useState<KeyValueRow[]>([]);
+    const [pathParamRows, setPathParamRows] = useState<KeyValueRow[]>([]);
     const [headerRows, setHeaderRows] = useState<KeyValueRow[]>([]);
     const [bodyState, setBodyState] = useState(() => parseBodyState(null));
     const [auth, setAuth] = useState<ApiAuth>({ type: 'inherit' });
+    const [scripts, setScripts] = useState<ApiScripts>({ preRequest: '', postResponse: '' });
     const [revealAuth, setRevealAuth] = useState(false);
     const [timeoutMs, setTimeoutMs] = useState(30000);
     const [followRedirects, setFollowRedirects] = useState(false);
     const [dirty, setDirty] = useState(false);
+    const [runOverrides, setRunOverrides] = useState(false);
     const [saving, setSaving] = useState(false);
     const loadedIdRef = useRef<string | null>(null);
     const loadedVersionRef = useRef<number | undefined>(undefined);
 
     const hydrate = useCallback((d: ApiRequestDetail | null, s: ApiRequestSummary) => {
+        const rawStoredUrl = d?.url ?? s.url ?? '';
+        const { base, query, hash } = splitUrlParts(rawStoredUrl);
+        const urlPairs = parseQueryStringToPairs(query);
+
+        const rawParamRows = toKeyValueRows(d?.queryParams);
+        const queryRows: KeyValueRow[] = [];
+        const legacyPathRows: KeyValueRow[] = [];
+        for (const r of rawParamRows) {
+            const k = r.key.trim();
+            if (k.startsWith(':') && k.length > 1) {
+                legacyPathRows.push(newKeyValueRow({ ...r, key: k.slice(1) }));
+            } else {
+                queryRows.push(newKeyValueRow(r));
+            }
+        }
+        const storedQueryKeys = new Set(rawParamRows.map((r) => r.key.trim()).filter(Boolean));
+        for (const pair of urlPairs) {
+            if (!storedQueryKeys.has(pair.key)) {
+                queryRows.push(newKeyValueRow({ key: pair.key, value: pair.value, enabled: true }));
+            }
+        }
+
+        const storedPathRows = toKeyValueRows(d?.pathParams).map((r) =>
+            newKeyValueRow({ ...r, key: r.key.trim().replace(/^:+/, '') }),
+        );
+        for (const legacy of legacyPathRows) {
+            if (!storedPathRows.some((r) => r.key.trim() === legacy.key.trim())) {
+                storedPathRows.push(legacy);
+            }
+        }
+        const mergedPathRows = mergeDetectedPathRows(storedPathRows, extractPathVarNames(base));
+
         setName(d?.name ?? s.name);
         setMethod(d?.method ?? s.method);
-        setUrl(d?.url ?? s.url ?? '');
-        setParamRows(toKeyValueRows(d?.queryParams).map((r) => newKeyValueRow(r)));
+        setParamRows(queryRows);
+        setPathParamRows(mergedPathRows);
+        setUrl(buildUrlFromParts(base, queryRows, hash));
         setHeaderRows(toKeyValueRows(d?.headers).map((r) => newKeyValueRow(r)));
         setBodyState(parseBodyState(d?.body));
         const rawAuth = d?.auth && typeof d.auth === 'object' && !Array.isArray(d.auth)
             ? ({ ...(d.auth as ApiAuth) })
             : { type: 'inherit' };
         setAuth(rawAuth);
+        setScripts(normalizeScriptsValue(d?.scripts));
         setDirty(false);
+        setRunOverrides(false);
         loadedIdRef.current = d?.id ?? s.id;
         loadedVersionRef.current = d?.version;
     }, []);
@@ -296,6 +461,20 @@ export function RequestEditor({
         onDirtyChange?.(dirty);
     }, [dirty, onDirtyChange]);
 
+    const lastAppendSeqRef = useRef<number>(0);
+    useEffect(() => {
+        if (!externalPostScriptAppend || externalPostScriptAppend.seq === lastAppendSeqRef.current) return;
+        lastAppendSeqRef.current = externalPostScriptAppend.seq;
+        if (!canEdit) return;
+        setScripts((prev) => {
+            const base = (prev.postResponse ?? '').trimEnd();
+            const nextPost = base ? `${base}\n\n${externalPostScriptAppend.code}` : externalPostScriptAppend.code;
+            return { ...prev, postResponse: nextPost };
+        });
+        setActiveTab('scripts');
+        setDirty(true);
+    }, [externalPostScriptAppend, canEdit]);
+
     // Protect browser reload / tab close when unsaved
     useEffect(() => {
         if (!dirty) return;
@@ -311,21 +490,95 @@ export function RequestEditor({
         if (canEdit) setDirty(true);
     };
 
+    const markParamsTouched = () => {
+        if (canEdit) setDirty(true);
+        else if (canExecute) setRunOverrides(true);
+    };
+
+    const handleUrlInputChange = (nextUrl: string) => {
+        setUrl(nextUrl);
+        const { query } = splitUrlParts(nextUrl);
+        const urlPairs = parseQueryStringToPairs(query);
+        setParamRows((prev) => {
+            const disabledRows = prev.filter((r) => r.enabled === false);
+            const unusedEnabled = [...prev.filter((r) => r.enabled !== false)];
+            const syncedEnabled: KeyValueRow[] = urlPairs.map((pair) => {
+                const matchIdx = unusedEnabled.findIndex((r) => r.key.trim() === pair.key);
+                if (matchIdx !== -1) {
+                    const matched = unusedEnabled.splice(matchIdx, 1)[0];
+                    return { ...matched, key: pair.key, value: pair.value, enabled: true };
+                }
+                return newKeyValueRow({ key: pair.key, value: pair.value, enabled: true });
+            });
+            return [...syncedEnabled, ...disabledRows];
+        });
+        setPathParamRows((prev) => mergeDetectedPathRows(prev, extractPathVarNames(nextUrl)));
+        markDirty();
+    };
+
+    const handleQueryParamsChange = (nextRows: KeyValueRow[]) => {
+        setParamRows(nextRows);
+        const { base, hash } = splitUrlParts(url);
+        setUrl(buildUrlFromParts(base, nextRows, hash));
+        markParamsTouched();
+    };
+
+    const handlePathParamsChange = (nextRows: KeyValueRow[]) => {
+        setPathParamRows(nextRows);
+        markParamsTouched();
+    };
+
     const resolvedPreviewUrl = useMemo(() => {
-        return url.replace(/\{\{\s*([A-Za-z0-9_$-]+)\s*\}\}/g, (match, key: string) =>
-            Object.prototype.hasOwnProperty.call(availableEnvVars, key) ? availableEnvVars[key] : match
-        );
-    }, [url, availableEnvVars]);
+        const substituteEnv = (str: string) =>
+            str.replace(/\{\{\s*([A-Za-z0-9_$-]+)\s*\}\}/g, (match, key: string) =>
+                Object.prototype.hasOwnProperty.call(availableEnvVars, key) ? availableEnvVars[key] : match
+            );
+        const afterEnv = substituteEnv(url);
+        const { base, query, hash } = splitUrlParts(afterEnv);
+        if (!base) return afterEnv;
+
+        const activePathMap = new Map<string, string>();
+        for (const row of pathParamRows) {
+            if (row.enabled === false) continue;
+            const cleanKey = row.key.trim().replace(/^:+/, '');
+            if (!cleanKey || row.value === '') continue;
+            activePathMap.set(cleanKey, substituteEnv(row.value));
+        }
+        if (activePathMap.size === 0) return afterEnv;
+
+        let originPart = '';
+        let pathPart = base;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(base)) {
+            const schemeEnd = base.indexOf('://') + 3;
+            const slashIdx = base.indexOf('/', schemeEnd);
+            if (slashIdx === -1) return afterEnv;
+            originPart = base.slice(0, slashIdx);
+            pathPart = base.slice(slashIdx);
+        } else if (/^\{\{[^}]+\}\}(?::\d+)?/.test(base)) {
+            const authMatch = base.match(/^\{\{[^}]+\}\}(?::\d+)?/);
+            if (authMatch) {
+                const slashIdx = base.indexOf('/', authMatch[0].length);
+                if (slashIdx === -1) return afterEnv;
+                originPart = base.slice(0, slashIdx);
+                pathPart = base.slice(slashIdx);
+            }
+        }
+
+        let replacedPath = pathPart.replace(/\/:([A-Za-z_][A-Za-z0-9_-]*)/g, (full, pName: string) => {
+            if (!activePathMap.has(pName)) return full;
+            return `/${encodeURIComponent(activePathMap.get(pName)!)}`;
+        });
+        replacedPath = replacedPath.replace(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_-]*)\}(?!\})/g, (full, pName: string) => {
+            if (!activePathMap.has(pName)) return full;
+            return encodeURIComponent(activePathMap.get(pName)!);
+        });
+
+        return `${originPart}${replacedPath}${query ? `?${query}` : ''}${hash}`;
+    }, [url, pathParamRows, availableEnvVars]);
 
     const looksLocal = useMemo(() => isLocalOrPrivateUrl(resolvedPreviewUrl), [resolvedPreviewUrl]);
 
-    const pathParams = useMemo(() => {
-        const out = new Set<string>();
-        const pathOnly = url.split('?')[0].replace(/^https?:\/\/[^/]+/i, '');
-        const matches = pathOnly.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g);
-        for (const m of matches) out.add(m[1]);
-        return Array.from(out);
-    }, [url]);
+    const detectedPathVars = useMemo(() => extractPathVarNames(url), [url]);
 
     const examples: ApiSavedExample[] = useMemo(() => {
         return Array.isArray(detail?.examples) ? (detail.examples as ApiSavedExample[]) : [];
@@ -341,22 +594,32 @@ export function RequestEditor({
         }
         setSaving(true);
         try {
+            const { base, hash } = splitUrlParts(url.trim());
+            const cleanPathParams = fromKeyValueRows(pathParamRows)
+                .map((r) => ({ ...r, key: r.key.trim().replace(/^:+/, '') }))
+                .filter((r) => r.key);
             const payload: ApiRequestInput = {
                 name: name.trim() || summary.name,
                 method,
-                url: url.trim(),
+                url: `${base}${hash}`,
                 headers: fromKeyValueRows(headerRows),
                 queryParams: fromKeyValueRows(paramRows),
+                pathParams: cleanPathParams,
                 body: bodyRes.value,
                 auth,
+                scripts: {
+                    ...(scripts.preRequest?.trim() ? { preRequest: scripts.preRequest } : {}),
+                    ...(scripts.postResponse?.trim() ? { postResponse: scripts.postResponse } : {}),
+                },
                 expectedVersion: detail?.version,
             };
             await onSave(payload);
             setDirty(false);
+            setRunOverrides(false);
         } finally {
             setSaving(false);
         }
-    }, [canEdit, saving, bodyState, name, summary.name, method, url, headerRows, paramRows, auth, detail?.version, onSave, toast]);
+    }, [canEdit, saving, bodyState, name, summary.name, method, url, headerRows, paramRows, pathParamRows, auth, scripts, detail?.version, onSave, toast]);
 
     const handleSend = useCallback(() => {
         if (!canExecute) return;
@@ -365,19 +628,24 @@ export function RequestEditor({
             toast.error(bodyRes.error);
             return;
         }
+        const cleanPathParams = fromKeyValueRows(pathParamRows)
+            .map((r) => ({ ...r, key: r.key.trim().replace(/^:+/, '') }))
+            .filter((r) => r.key);
         onExecute({
             method,
             url,
             headers: fromKeyValueRows(headerRows),
             queryParams: fromKeyValueRows(paramRows),
+            pathParams: cleanPathParams,
             body: bodyRes.value,
             auth,
+            scripts,
             timeoutMs,
             followRedirects,
             mode: executionMode,
-            isDirty: dirty,
+            isDirty: dirty || runOverrides,
         });
-    }, [canExecute, bodyState, method, url, headerRows, paramRows, auth, timeoutMs, followRedirects, executionMode, dirty, onExecute, toast]);
+    }, [canExecute, bodyState, method, url, headerRows, paramRows, pathParamRows, auth, scripts, timeoutMs, followRedirects, executionMode, dirty, runOverrides, onExecute, toast]);
 
     // Global keyboard shortcuts: Cmd/Ctrl+S (save) & Cmd/Ctrl+Enter (send)
     useEffect(() => {
@@ -416,11 +684,22 @@ export function RequestEditor({
         await onDelete();
     };
 
-    const tabs: Array<{ key: EditorTab; label: string }> = [
-        { key: 'params', label: `Params (${paramRows.filter((r) => r.key.trim()).length})` },
+    const hasActiveScripts = Boolean(
+        scripts.preRequest?.trim() ||
+        scripts.postResponse?.trim() ||
+        detail?.inheritedScripts?.some((s) => s.scripts?.preRequest?.trim() || s.scripts?.postResponse?.trim())
+    );
+
+    const totalParamsCount =
+        paramRows.filter((r) => r.key.trim()).length +
+        pathParamRows.filter((r) => r.key.trim()).length;
+
+    const tabs: Array<{ key: EditorTab; label: string; dot?: boolean }> = [
+        { key: 'params', label: `Params (${totalParamsCount})` },
         { key: 'headers', label: `Headers (${headerRows.filter((r) => r.key.trim()).length})` },
         { key: 'body', label: 'Body' },
         { key: 'auth', label: 'Auth' },
+        { key: 'scripts', label: 'Scripts', dot: hasActiveScripts },
         { key: 'docs', label: 'Docs' },
         { key: 'examples', label: `Examples (${examples.length})` },
         { key: 'settings', label: 'Settings' },
@@ -572,11 +851,8 @@ export function RequestEditor({
                         type="text"
                         value={url}
                         disabled={!canEdit}
-                        onChange={(e) => {
-                            setUrl(e.target.value);
-                            markDirty();
-                        }}
-                        placeholder="https://api.example.com/v1/users  or  {{baseUrl}}/users/:id"
+                        onChange={(e) => handleUrlInputChange(e.target.value)}
+                        placeholder="https://api.example.com/v1/users/:id  or  {{baseUrl}}/users/{id}?page=1"
                         aria-label="Request URL"
                         className="ent-input h-10 flex-1 min-w-0 font-mono text-xs"
                     />
@@ -658,9 +934,10 @@ export function RequestEditor({
                             tabIndex={activeTab === t.key ? 0 : -1}
                             onKeyDown={(e) => onTabKeyDown(e, idx)}
                             onClick={() => setActiveTab(t.key)}
-                            className="ent-seg-tab shrink-0"
+                            className="ent-seg-tab shrink-0 inline-flex items-center gap-1.5"
                         >
-                            {t.label}
+                            <span>{t.label}</span>
+                            {t.dot && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />}
                         </button>
                     ))}
                 </div>
@@ -669,31 +946,73 @@ export function RequestEditor({
             {/* Tab Panels */}
             <div className="p-4">
                 {activeTab === 'params' && (
-                    <div id="req-panel-params" role="tabpanel" aria-labelledby="req-tab-params" className="space-y-4">
-                        {pathParams.length > 0 && (
-                            <div className="rounded-lg border border-blue-100 bg-blue-50/50 p-3 space-y-1.5">
-                                <p className="text-xs font-semibold text-blue-900">Path Variables detected</p>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {pathParams.map((p) => (
-                                        <span key={p} className="rounded bg-white border border-blue-200 px-2 py-0.5 font-mono text-[11px] text-blue-800">
-                                            :{p}
-                                        </span>
-                                    ))}
+                    <div id="req-panel-params" role="tabpanel" aria-labelledby="req-tab-params" className="space-y-5">
+                        {/* Query Params Section */}
+                        <div className="space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <h4 className="text-xs font-semibold text-slate-800">Query Params</h4>
+                                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 tabular-nums">
+                                        {paramRows.filter((r) => r.key.trim()).length}
+                                    </span>
                                 </div>
-                                <p className="text-[11px] text-blue-700">Add a parameter row with key <code>:{pathParams[0]}</code> or define it in your environment.</p>
+                                <span className="text-[11px] text-slate-500">
+                                    Synced live with the URL query string (<code className="font-mono">?key=value</code>)
+                                </span>
                             </div>
-                        )}
-                        <KeyValueEditor
-                            rows={paramRows}
-                            onChange={(next) => {
-                                setParamRows(next);
-                                markDirty();
-                            }}
-                            disabled={!canEdit}
-                            keyPlaceholder="Param name"
-                            valuePlaceholder="Value"
-                            addLabel="Add query param"
-                        />
+                            <KeyValueEditor
+                                rows={paramRows}
+                                onChange={handleQueryParamsChange}
+                                disabled={!canEditParamsForRun}
+                                keyPlaceholder="Query param"
+                                valuePlaceholder="Value (supports {{var}})"
+                                showDescription
+                                addLabel="Add query param"
+                            />
+                        </div>
+
+                        {/* Path Variables Section */}
+                        <div className="space-y-2.5 border-t border-slate-900/[0.06] pt-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <h4 className="text-xs font-semibold text-slate-800">Path Variables</h4>
+                                    <span className="rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-medium text-blue-700 tabular-nums">
+                                        {pathParamRows.filter((r) => r.key.trim()).length}
+                                    </span>
+                                    {detectedPathVars.length > 0 && (
+                                        <span className="text-[11px] text-slate-500">
+                                            Detected in URL:{' '}
+                                            {detectedPathVars.map((p, i) => (
+                                                <React.Fragment key={p}>
+                                                    {i > 0 && ', '}
+                                                    <code className="font-mono text-blue-700">:{p}</code>
+                                                </React.Fragment>
+                                            ))}
+                                        </span>
+                                    )}
+                                </div>
+                                <span className="text-[11px] text-slate-500">
+                                    Use <code className="font-mono">:id</code> or <code className="font-mono">{'{id}'}</code> in path
+                                </span>
+                            </div>
+
+                            {pathParamRows.length === 0 && detectedPathVars.length === 0 && (
+                                <p className="rounded-lg border border-dashed border-slate-900/[0.12] bg-slate-50/60 px-3 py-2 text-[11px] text-slate-500">
+                                    Add <code className="font-mono text-slate-700">:id</code> or{' '}
+                                    <code className="font-mono text-slate-700">{'{id}'}</code> to your URL path to populate variables automatically, or add one manually below.
+                                </p>
+                            )}
+
+                            <KeyValueEditor
+                                rows={pathParamRows}
+                                onChange={handlePathParamsChange}
+                                disabled={!canEditParamsForRun}
+                                keyPlaceholder="Variable name (e.g. id)"
+                                valuePlaceholder="Value (supports {{var}})"
+                                showDescription
+                                addLabel="Add path variable"
+                            />
+                        </div>
                     </div>
                 )}
 
@@ -921,6 +1240,20 @@ export function RequestEditor({
                                 </div>
                             </div>
                         )}
+                    </div>
+                )}
+
+                {activeTab === 'scripts' && (
+                    <div id="req-panel-scripts" role="tabpanel" aria-labelledby="req-tab-scripts">
+                        <ScriptsEditorPanel
+                            value={scripts}
+                            disabled={!canEdit}
+                            inheritedScripts={detail?.inheritedScripts ?? []}
+                            onChange={(next) => {
+                                setScripts(next);
+                                markDirty();
+                            }}
+                        />
                     </div>
                 )}
 

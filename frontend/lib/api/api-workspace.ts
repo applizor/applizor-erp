@@ -259,6 +259,18 @@ export interface ApiSavedExample {
     createdAt: string;
 }
 
+export interface ApiScripts {
+    preRequest?: string;
+    postResponse?: string;
+}
+
+export interface ApiInheritedScriptNode {
+    scope: 'collection' | 'folder';
+    id: string;
+    name: string;
+    scripts: ApiScripts;
+}
+
 export interface ApiRequestSummary {
     id: string;
     name: string;
@@ -267,6 +279,7 @@ export interface ApiRequestSummary {
     order?: number;
     version?: number;
     hasDocumentation?: boolean;
+    hasScripts?: boolean;
     myAccess: ApiAccessLevel;
 }
 
@@ -277,6 +290,7 @@ export interface ApiTreeFolder {
     order?: number;
     version?: number;
     hasDocumentation?: boolean;
+    hasScripts?: boolean;
     hasAuth?: boolean;
     variableCount?: number;
     isContainer?: boolean;
@@ -295,6 +309,7 @@ export interface ApiCollectionDetail {
     documentation?: string | null;
     collectionAuth?: ApiAuth | null;
     variables?: ApiEnvironmentVariable[] | null;
+    scripts?: ApiScripts | null;
     order?: number;
     version?: number;
 }
@@ -307,6 +322,7 @@ export interface ApiFolderDetail {
     description?: string | null;
     documentation?: string | null;
     folderAuth?: ApiAuth | null;
+    scripts?: ApiScripts | null;
     order?: number;
     version?: number;
 }
@@ -320,9 +336,13 @@ export interface ApiRequestDetail {
     url: string;
     headers?: unknown;
     queryParams?: unknown;
+    pathParams?: unknown;
     body?: unknown;
     auth?: unknown;
     examples?: ApiSavedExample[] | unknown;
+    scripts?: ApiScripts | null;
+    inheritedScripts?: ApiInheritedScriptNode[];
+    collectionVariables?: ApiEnvironmentVariable[];
     documentation?: string | null;
     order?: number;
     version?: number;
@@ -340,9 +360,11 @@ export interface ApiRequestInput {
     order?: number;
     headers?: ApiKeyValue[] | null;
     queryParams?: ApiKeyValue[] | null;
+    pathParams?: ApiKeyValue[] | null;
     body?: unknown;
     auth?: Record<string, unknown> | null;
     examples?: ApiSavedExample[] | null;
+    scripts?: ApiScripts | null;
     documentation?: string | null;
     expectedVersion?: number;
 }
@@ -421,6 +443,20 @@ export interface ApiExecutionCookie {
     flags?: string;
 }
 
+export interface ApiExecutionScriptTest {
+    name: string;
+    passed: boolean;
+    error?: string;
+    durationMs?: number;
+    source?: string;
+}
+
+export interface ApiExecutionScriptLog {
+    level: 'log' | 'info' | 'warn' | 'error';
+    message: string;
+    source?: string;
+}
+
 export interface ApiExecutionResult {
     status: number | null;
     statusText?: string;
@@ -437,19 +473,38 @@ export interface ApiExecutionResult {
     errorCode?: string;
     suggestion?: string;
     executionMode?: 'server' | 'browser';
+    testResults?: ApiExecutionScriptTest[];
+    scriptLogs?: ApiExecutionScriptLog[];
+    scriptError?: string;
+    envUpdates?: Array<{ key: string; target: 'environment' | 'collection' | 'session'; persisted: boolean }>;
 }
 
 export interface ApiExecuteInput {
     requestId?: string;
     environmentId?: string | null;
+    runtimeVariables?: Record<string, string>;
     method?: string;
     url?: string;
     headers?: ApiKeyValue[];
     queryParams?: ApiKeyValue[];
+    pathParams?: ApiKeyValue[];
     body?: unknown;
     auth?: Record<string, unknown> | null;
     timeoutMs?: number;
     followRedirects?: boolean;
+}
+
+export interface ApiVariablePatchInput {
+    set?: Array<{
+        key: string;
+        value: string;
+        secret?: boolean;
+        enabled?: boolean;
+        description?: string;
+        clearSecret?: boolean;
+    }>;
+    unset?: string[];
+    expectedVersion?: number;
 }
 
 export interface ApiHistoryEntry {
@@ -837,10 +892,17 @@ export const apiWorkspaceApi = {
             documentation?: string | null;
             collectionAuth?: ApiAuth | null;
             variables?: ApiEnvironmentVariable[] | null;
+            scripts?: ApiScripts | null;
             expectedVersion?: number;
         }
     ): Promise<ApiCollectionDetail> =>
         api.put(`/api-workspace/collections/${collectionId}`, input).then((res) => res.data),
+
+    patchCollectionVariables: (
+        collectionId: string,
+        input: ApiVariablePatchInput
+    ): Promise<ApiCollectionDetail> =>
+        api.patch(`/api-workspace/collections/${collectionId}/variables`, input).then((res) => res.data),
 
     deleteCollection: (collectionId: string, force = false): Promise<void> =>
         api
@@ -867,6 +929,7 @@ export const apiWorkspaceApi = {
             description?: string | null;
             documentation?: string | null;
             folderAuth?: ApiAuth | null;
+            scripts?: ApiScripts | null;
             parentId?: string | null;
             order?: number;
             expectedVersion?: number;
@@ -954,6 +1017,12 @@ export const apiWorkspaceApi = {
         input: { name?: string; description?: string; variables?: ApiEnvironmentVariable[]; expectedVersion?: number }
     ): Promise<ApiEnvironmentRecord> =>
         api.put(`/api-workspace/environments/${envId}`, input).then((res) => res.data),
+
+    patchEnvironmentVariables: (
+        envId: string,
+        input: ApiVariablePatchInput
+    ): Promise<ApiEnvironmentRecord> =>
+        api.patch(`/api-workspace/environments/${envId}/variables`, input).then((res) => res.data),
 
     duplicateEnvironment: (envId: string, scope?: 'project' | 'personal'): Promise<ApiEnvironmentRecord> =>
         api.post(`/api-workspace/environments/${envId}/duplicate`, scope ? { scope } : {}).then((res) => res.data),

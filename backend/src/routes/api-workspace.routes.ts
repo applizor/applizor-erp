@@ -225,6 +225,7 @@ router.get('/history', listRequestHistory);
 // Collections
 router.get('/collections/:collectionId', apiWorkspaceController.getCollectionDetail);
 router.put('/collections/:collectionId', apiWorkspaceController.updateCollection);
+router.patch('/collections/:collectionId/variables', apiWorkspaceController.patchCollectionVariables);
 router.delete('/collections/:collectionId', apiWorkspaceController.deleteCollection);
 router.post('/collections/:collectionId/duplicate', apiWorkspaceController.duplicateCollection);
 
@@ -245,6 +246,7 @@ router.post('/requests/:requestId/duplicate', apiWorkspaceController.duplicateRe
 // Environments
 router.post('/environments', apiWorkspaceController.createEnvironment);
 router.put('/environments/:envId', apiWorkspaceController.updateEnvironment);
+router.patch('/environments/:envId/variables', apiWorkspaceController.patchEnvironmentVariables);
 router.delete('/environments/:envId', apiWorkspaceController.deleteEnvironment);
 router.post('/environments/:envId/duplicate', apiWorkspaceController.duplicateEnvironment);
 router.post('/environments/:envId/activate', apiWorkspaceController.activateEnvironment);
@@ -288,6 +290,7 @@ portalApiWorkspaceRouter.get('/collections', apiWorkspaceController.listProjectC
 portalApiWorkspaceRouter.post('/collections', apiWorkspaceController.createProjectCollection);
 portalApiWorkspaceRouter.get('/collections/:collectionId', apiWorkspaceController.getCollectionDetail);
 portalApiWorkspaceRouter.put('/collections/:collectionId', apiWorkspaceController.updateCollection);
+portalApiWorkspaceRouter.patch('/collections/:collectionId/variables', apiWorkspaceController.patchCollectionVariables);
 portalApiWorkspaceRouter.delete('/collections/:collectionId', apiWorkspaceController.deleteCollection);
 portalApiWorkspaceRouter.post('/collections/:collectionId/duplicate', apiWorkspaceController.duplicateCollection);
 
@@ -312,6 +315,7 @@ portalApiWorkspaceRouter.delete('/docs/:docId', apiWorkspaceController.deleteDoc
 portalApiWorkspaceRouter.get('/environments', apiWorkspaceController.listProjectEnvironments);
 portalApiWorkspaceRouter.post('/environments', apiWorkspaceController.createEnvironment);
 portalApiWorkspaceRouter.put('/environments/:envId', apiWorkspaceController.updateEnvironment);
+portalApiWorkspaceRouter.patch('/environments/:envId/variables', apiWorkspaceController.patchEnvironmentVariables);
 portalApiWorkspaceRouter.delete('/environments/:envId', apiWorkspaceController.deleteEnvironment);
 portalApiWorkspaceRouter.post('/environments/:envId/duplicate', apiWorkspaceController.duplicateEnvironment);
 portalApiWorkspaceRouter.post('/environments/:envId/activate', apiWorkspaceController.activateEnvironment);

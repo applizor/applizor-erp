@@ -2,12 +2,11 @@
 
 /**
  * Enterprise Response Panel:
+ * - Syntax-highlighted Pretty JSON + Interactive Tree with 1-click "Set Env" extractor!
+ * - Multi-variable Save-to-Environment modal (+ 1-click "Save & Add Auto-Script")!
+ * - Postman Script `Tests` & `Console` tabs + Env-Mutation confirmation banner!
  * - Actionable SSRF / Localhost error card with 1-click "Run via Browser Direct" fallback!
- * - `truncated` 2MB warning banner!
- * - Pretty / Raw / Preview (sandboxed HTML iframe / Image preview) tabs with full ARIA!
- * - Search inside response body!
- * - Expanded Headers + Cookies tabs + MobileCardList responsive layout!
- * - Copy, Download (text or binary base64!), and Save as Example!
+ * - `truncated` 2MB warning banner + headers/cookies inspection + Copy & Download!
  */
 
 import React, { useMemo, useState } from 'react';
@@ -15,14 +14,25 @@ import {
     AlertTriangle,
     BookmarkPlus,
     Check,
+    CheckCircle2,
+    Code2,
     Copy,
     Download,
+    FlaskConical,
     Globe,
     Laptop,
+    Plus,
     Search,
     Server,
+    Terminal,
+    Trash2,
+    Variable,
+    WrapText,
+    XCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import {
     MobileCard,
     MobileCardField,
@@ -31,7 +41,26 @@ import {
     MobileCardList,
 } from '@/components/ui/MobileCardList';
 import { useToast } from '@/hooks/useToast';
-import type { ApiExecutionResult } from '@/lib/api/api-workspace';
+import {
+    environmentVariables,
+    type ApiEnvironmentRecord,
+    type ApiExecutionResult,
+} from '@/lib/api/api-workspace';
+import {
+    buildAutoExtractScript,
+    flattenJsonFields,
+    getJsonValueAtPath,
+    InteractiveJsonTree,
+    PrettyJsonCode,
+} from './ResponseJsonView';
+
+export interface EnvExtractMappingRow {
+    id: string;
+    jsonPath: string;
+    prefix: string;
+    varKey: string;
+    secret: boolean;
+}
 
 export interface ResponsePanelProps {
     result: ApiExecutionResult | null;
@@ -40,6 +69,15 @@ export interface ResponsePanelProps {
     errorCode?: string | null;
     errorSuggestion?: string | null;
     downloadName?: string;
+    activeEnv?: ApiEnvironmentRecord | null;
+    environments?: ApiEnvironmentRecord[];
+    canSaveToEnv?: (env: ApiEnvironmentRecord) => boolean;
+    canEditRequest?: boolean;
+    onSaveEnvVariables?: (
+        envId: string,
+        entries: Array<{ key: string; value: string; secret?: boolean }>
+    ) => Promise<void>;
+    onAppendPostScript?: (code: string) => void;
     onRetryBrowserDirect?: () => void;
     onSaveExample?: (result: ApiExecutionResult) => void;
 }
@@ -58,24 +96,40 @@ function formatBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatBody(body: unknown, isBinary?: boolean): { text: string; isJson: boolean } {
-    if (isBinary) return { text: typeof body === 'string' ? body : '', isJson: false };
-    if (body === null || body === undefined) return { text: '', isJson: false };
+function formatBody(
+    body: unknown,
+    isBinary?: boolean
+): { text: string; isJson: boolean; parsedJson: unknown } {
+    if (isBinary) return { text: typeof body === 'string' ? body : '', isJson: false, parsedJson: undefined };
+    if (body === null || body === undefined) return { text: '', isJson: false, parsedJson: undefined };
     if (typeof body === 'object') {
         try {
-            return { text: JSON.stringify(body, null, 2), isJson: true };
+            return { text: JSON.stringify(body, null, 2), isJson: true, parsedJson: body };
         } catch {
-            return { text: String(body), isJson: false };
+            return { text: String(body), isJson: false, parsedJson: undefined };
         }
     }
     const str = String(body);
     try {
         const parsed = JSON.parse(str);
-        return { text: JSON.stringify(parsed, null, 2), isJson: true };
+        return { text: JSON.stringify(parsed, null, 2), isJson: true, parsedJson: parsed };
     } catch {
-        return { text: str, isJson: false };
+        return { text: str, isJson: false, parsedJson: undefined };
     }
 }
+
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+let rowSeq = 0;
+const makeExtractRow = (partial?: Partial<EnvExtractMappingRow>): EnvExtractMappingRow => {
+    rowSeq += 1;
+    return {
+        id: `ext-${rowSeq}`,
+        jsonPath: partial?.jsonPath ?? '',
+        prefix: partial?.prefix ?? '',
+        varKey: partial?.varKey ?? '',
+        secret: partial?.secret ?? false,
+    };
+};
 
 export function ResponsePanel({
     result,
@@ -84,14 +138,27 @@ export function ResponsePanel({
     errorCode,
     errorSuggestion,
     downloadName = 'response',
+    activeEnv = null,
+    environments = [],
+    canSaveToEnv,
+    canEditRequest = false,
+    onSaveEnvVariables,
+    onAppendPostScript,
     onRetryBrowserDirect,
     onSaveExample,
 }: ResponsePanelProps) {
     const toast = useToast();
-    const [tab, setTab] = useState<'body' | 'headers' | 'cookies'>('body');
-    const [bodyMode, setBodyMode] = useState<'pretty' | 'raw' | 'preview'>('pretty');
+    const [tab, setTab] = useState<'body' | 'headers' | 'cookies' | 'tests' | 'console'>('body');
+    const [bodyMode, setBodyMode] = useState<'pretty' | 'tree' | 'raw' | 'preview'>('pretty');
+    const [wrapLines, setWrapLines] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [copied, setCopied] = useState(false);
+
+    // Save-to-Env modal state
+    const [extractOpen, setExtractOpen] = useState(false);
+    const [targetEnvId, setTargetEnvId] = useState('');
+    const [extractRows, setExtractRows] = useState<EnvExtractMappingRow[]>([]);
+    const [savingVars, setSavingVars] = useState(false);
 
     const effectiveError = error || result?.error || null;
     const effectiveCode = errorCode || result?.errorCode || null;
@@ -123,13 +190,144 @@ export function ResponsePanel({
     const filteredLines = useMemo(() => {
         if (!searchQuery.trim() || result?.isBinary) return null;
         const q = searchQuery.toLowerCase();
-        const lines = displayBody.split('\n');
-        return lines.filter((line) => line.toLowerCase().includes(q));
+        return displayBody.split('\n').filter((line) => line.toLowerCase().includes(q));
     }, [displayBody, searchQuery, result?.isBinary]);
+
+    const flattenedFields = useMemo(
+        () => (formatted.isJson ? flattenJsonFields(formatted.parsedJson) : []),
+        [formatted.isJson, formatted.parsedJson]
+    );
+
+    const writableEnvs = useMemo(() => {
+        if (!canSaveToEnv) return environments;
+        return environments.filter((env) => canSaveToEnv(env));
+    }, [environments, canSaveToEnv]);
+
+    const targetEnvObj = useMemo(
+        () => writableEnvs.find((e) => e.id === targetEnvId) ?? writableEnvs[0] ?? null,
+        [writableEnvs, targetEnvId]
+    );
+
+    const existingEnvVars = useMemo(
+        () => (targetEnvObj ? environmentVariables(targetEnvObj) : []),
+        [targetEnvObj]
+    );
+
+    const existingVarKeys = useMemo(
+        () => existingEnvVars.map((v) => v.key).filter(Boolean),
+        [existingEnvVars]
+    );
 
     const isImage = Boolean(result?.isBinary && contentType.startsWith('image/'));
     const isHtml = contentType.includes('text/html');
     const cookies = result?.cookies ?? [];
+    const testResults = result?.testResults ?? [];
+    const passedTests = testResults.filter((t) => t.passed).length;
+    const scriptLogs = result?.scriptLogs ?? [];
+    const envUpdates = result?.envUpdates ?? [];
+
+    const openExtractDialog = (initialField?: { path: string; keyName: string; value: string }) => {
+        const preferredEnv =
+            (activeEnv && writableEnvs.find((e) => e.id === activeEnv.id)) ?? writableEnvs[0] ?? null;
+        setTargetEnvId(preferredEnv?.id ?? '');
+        const preferredVars = preferredEnv ? environmentVariables(preferredEnv) : [];
+        const isExistingSecret = (key: string) => Boolean(preferredVars.find((v) => v.key === key)?.secret);
+
+        if (initialField) {
+            const cleanVar = initialField.keyName.replace(/[^A-Za-z0-9_]/g, '_') || 'extractedVar';
+            const needsBearer = cleanVar.toLowerCase() === 'token' && !initialField.value.startsWith('Bearer ');
+            setExtractRows([
+                makeExtractRow({
+                    jsonPath: initialField.path,
+                    prefix: needsBearer ? 'Bearer ' : '',
+                    varKey: cleanVar,
+                    secret: isExistingSecret(cleanVar),
+                }),
+            ]);
+        } else {
+            const suggested: EnvExtractMappingRow[] = [];
+            const tokenCandidate = flattenedFields.find((f) => /^(token|accessToken|access_token|jwt)$/i.test(f.keyName));
+            if (tokenCandidate) {
+                suggested.push(
+                    makeExtractRow({
+                        jsonPath: tokenCandidate.path,
+                        prefix: tokenCandidate.value.startsWith('Bearer ') ? '' : 'Bearer ',
+                        varKey: 'token',
+                        secret: isExistingSecret('token'),
+                    })
+                );
+            } else if (flattenedFields[0]) {
+                const firstKey = flattenedFields[0].keyName.replace(/[^A-Za-z0-9_]/g, '_') || 'value';
+                suggested.push(
+                    makeExtractRow({
+                        jsonPath: flattenedFields[0].path,
+                        prefix: '',
+                        varKey: firstKey,
+                        secret: isExistingSecret(firstKey),
+                    })
+                );
+            } else {
+                suggested.push(makeExtractRow());
+            }
+            setExtractRows(suggested);
+        }
+        setExtractOpen(true);
+    };
+
+    const resolveRowPreview = (row: EnvExtractMappingRow): { found: boolean; finalValue: string } => {
+        if (!formatted.isJson || !row.jsonPath.trim()) return { found: false, finalValue: '' };
+        const val = getJsonValueAtPath(formatted.parsedJson, row.jsonPath);
+        if (val === undefined || val === null) return { found: false, finalValue: '' };
+        const rawStr = typeof val === 'object' ? JSON.stringify(val) : String(val);
+        return { found: true, finalValue: `${row.prefix}${rawStr}` };
+    };
+
+    const handleCommitExtract = async (alsoAppendScript: boolean) => {
+        if (!targetEnvObj || !onSaveEnvVariables) {
+            toast.error('Create or select a writable Environment first');
+            return;
+        }
+        const entries: Array<{ key: string; value: string; secret?: boolean }> = [];
+        const scriptMappings: Array<{ jsonPath: string; prefix: string; varKey: string }> = [];
+
+        for (const row of extractRows) {
+            const varKey = row.varKey.trim();
+            if (!varKey) continue;
+            if (!ENV_KEY_PATTERN.test(varKey)) {
+                toast.error(`Invalid variable key "${varKey}". Use letters, digits, and underscores.`);
+                return;
+            }
+            const { found, finalValue } = resolveRowPreview(row);
+            if (!found) {
+                toast.error(`JSON path "${row.jsonPath}" did not resolve to a value in this response.`);
+                return;
+            }
+            const prevSecret = Boolean(existingEnvVars.find((v) => v.key === varKey)?.secret);
+            entries.push({ key: varKey, value: finalValue, secret: row.secret || prevSecret });
+            scriptMappings.push({ jsonPath: row.jsonPath.trim(), prefix: row.prefix, varKey });
+        }
+
+        if (entries.length === 0) {
+            toast.error('Add at least one valid field -> variable mapping');
+            return;
+        }
+
+        setSavingVars(true);
+        try {
+            await onSaveEnvVariables(targetEnvObj.id, entries);
+            if (alsoAppendScript && onAppendPostScript && canEditRequest) {
+                onAppendPostScript(buildAutoExtractScript(scriptMappings));
+                toast.success(
+                    `Saved ${entries.length} variable(s) to "${targetEnvObj.name}" & added After-response script (remember to click Save on the request)`
+                );
+            } else {
+                toast.success(`Saved ${entries.length} variable(s) to "${targetEnvObj.name}"`);
+            }
+            setExtractOpen(false);
+        } finally {
+            setSavingVars(false);
+        }
+    };
 
     const handleCopy = async () => {
         try {
@@ -166,14 +364,21 @@ export function ResponsePanel({
     const isLocalhostBlocked =
         effectiveCode === 'SSRF_LOCALHOST_BLOCKED' || effectiveCode === 'SSRF_PRIVATE_BLOCKED';
 
+    const tabOrder: Array<'body' | 'headers' | 'cookies' | 'tests' | 'console'> = [
+        'body',
+        'headers',
+        'cookies',
+        'tests',
+        'console',
+    ];
+
     const onTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-        const order: Array<'body' | 'headers' | 'cookies'> = ['body', 'headers', 'cookies'];
         if (e.key === 'ArrowRight') {
             e.preventDefault();
-            setTab(order[(idx + 1) % order.length]);
+            setTab(tabOrder[(idx + 1) % tabOrder.length]);
         } else if (e.key === 'ArrowLeft') {
             e.preventDefault();
-            setTab(order[(idx - 1 + order.length) % order.length]);
+            setTab(tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length]);
         }
     };
 
@@ -181,7 +386,7 @@ export function ResponsePanel({
         return (
             <section className="ent-card p-6 flex items-center justify-center gap-3 text-xs text-slate-600" role="status">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#111827] border-t-transparent" aria-hidden="true" />
-                Sending request…
+                Sending request &amp; running scripts…
             </section>
         );
     }
@@ -228,6 +433,18 @@ export function ResponsePanel({
 
                 {result && !effectiveError && (
                     <div className="flex flex-wrap items-center gap-1.5">
+                        {formatted.isJson && onSaveEnvVariables && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openExtractDialog()}
+                                title="Save JSON fields directly to Environment variables"
+                            >
+                                <Variable className="h-3.5 w-3.5 mr-1 text-emerald-600" aria-hidden="true" />
+                                Save to Env
+                            </Button>
+                        )}
                         {onSaveExample && (
                             <Button type="button" variant="outline" size="sm" onClick={() => onSaveExample(result)}>
                                 <BookmarkPlus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
@@ -249,6 +466,28 @@ export function ResponsePanel({
                 <div role="alert" className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
                     <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" aria-hidden="true" />
                     <span>Response exceeded the 2 MB display limit and was truncated. Download from the target directly for the full payload.</span>
+                </div>
+            )}
+
+            {/* Script Env Update Confirmation Banner */}
+            {envUpdates.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50/80 px-4 py-2 text-xs text-emerald-900">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                    <span>
+                        Script updated{' '}
+                        <span className="font-mono font-semibold">{envUpdates.map((u) => u.key).join(', ')}</span>{' '}
+                        {envUpdates.every((u) => u.persisted)
+                            ? `→ saved to ${activeEnv?.name || 'environment'}`
+                            : '(session only — select or edit an environment to persist)'}
+                    </span>
+                </div>
+            )}
+
+            {/* Script Error Banner (non-fatal to response inspection) */}
+            {result?.scriptError && !effectiveError && (
+                <div role="alert" className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" aria-hidden="true" />
+                    <span className="font-mono">Script error: {result.scriptError}</span>
                 </div>
             )}
 
@@ -285,11 +524,13 @@ export function ResponsePanel({
             {result && !effectiveError && (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2">
-                        <div role="tablist" aria-label="Response sections" className="flex items-center gap-1">
+                        <div role="tablist" aria-label="Response sections" className="flex flex-wrap items-center gap-1">
                             {([
                                 ['body', 'Body'],
                                 ['headers', `Headers (${headerRows.length})`],
                                 ['cookies', `Cookies (${cookies.length})`],
+                                ['tests', `Tests (${testResults.length ? `${passedTests}/${testResults.length}` : '0'})`],
+                                ['console', `Console (${scriptLogs.length})`],
                             ] as const).map(([key, label], idx) => (
                                 <button
                                     key={key}
@@ -325,17 +566,34 @@ export function ResponsePanel({
                                         className="ent-input h-8 pl-7 text-xs w-36"
                                     />
                                 </div>
+                                {bodyMode !== 'tree' && bodyMode !== 'preview' && (
+                                    <Button
+                                        type="button"
+                                        variant={wrapLines ? 'secondary' : 'outline'}
+                                        size="sm"
+                                        onClick={() => setWrapLines((w) => !w)}
+                                        title="Toggle line wrap"
+                                        aria-label="Toggle line wrap"
+                                    >
+                                        <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </Button>
+                                )}
                                 <div className="inline-flex rounded-lg border border-slate-900/[0.08] bg-slate-100/80 p-0.5 text-xs">
-                                    {(['pretty', 'raw', ...(isHtml ? ['preview'] : [])] as Array<'pretty' | 'raw' | 'preview'>).map((m) => (
+                                    {([
+                                        ['pretty', 'Pretty'],
+                                        ...(formatted.isJson ? [['tree', 'Tree & Map']] : []),
+                                        ['raw', 'Raw'],
+                                        ...(isHtml ? [['preview', 'Preview']] : []),
+                                    ] as Array<['pretty' | 'tree' | 'raw' | 'preview', string]>).map(([m, label]) => (
                                         <button
                                             key={m}
                                             type="button"
                                             onClick={() => setBodyMode(m)}
-                                            className={`px-2.5 py-1 rounded-md capitalize transition-colors ${
+                                            className={`px-2.5 py-1 rounded-md transition-colors ${
                                                 bodyMode === m ? 'bg-[#111827] text-white font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
                                             }`}
                                         >
-                                            {m}
+                                            {label}
                                         </button>
                                     ))}
                                 </div>
@@ -369,6 +627,11 @@ export function ResponsePanel({
                                     srcDoc={rawText}
                                     className="w-full h-80 rounded-lg border border-slate-200 bg-white"
                                 />
+                            ) : bodyMode === 'tree' && formatted.isJson && !filteredLines ? (
+                                <InteractiveJsonTree
+                                    data={formatted.parsedJson}
+                                    onPickEnvField={onSaveEnvVariables ? (f) => openExtractDialog(f) : undefined}
+                                />
                             ) : (
                                 <>
                                     {filteredLines && (
@@ -376,9 +639,11 @@ export function ResponsePanel({
                                             Showing {filteredLines.length} matching line(s)
                                         </p>
                                     )}
-                                    <pre className="max-h-[420px] overflow-auto rounded-lg bg-slate-900 p-4 font-mono text-xs text-slate-100 whitespace-pre-wrap break-words">
-                                        {filteredLines ? filteredLines.join('\n') || '(no matching lines)' : displayBody || '(empty response body)'}
-                                    </pre>
+                                    <PrettyJsonCode
+                                        text={filteredLines ? filteredLines.join('\n') || '(no matching lines)' : displayBody}
+                                        isJson={bodyMode === 'pretty' && formatted.isJson}
+                                        wrapLines={wrapLines}
+                                    />
                                 </>
                             )}
                         </div>
@@ -444,7 +709,7 @@ export function ResponsePanel({
                                                 <tr key={`${c.name}-${idx}`}>
                                                     <td className="font-mono font-semibold text-slate-800">{c.name}</td>
                                                     <td className="font-mono text-slate-600 break-all">{c.value}</td>
-                                                    <td className="font-mono text-slate-500">{c.flags || '—'}</td>
+                                                    <td className="font-mono text-slate-500">{Array.isArray(c.flags) ? c.flags.join('; ') : c.flags || '—'}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -453,8 +718,289 @@ export function ResponsePanel({
                             )}
                         </div>
                     )}
+
+                    {tab === 'tests' && (
+                        <div id="resp-panel-tests" role="tabpanel" aria-labelledby="resp-tab-tests" className="p-4 space-y-2">
+                            {testResults.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-slate-500 space-y-1">
+                                    <FlaskConical className="h-6 w-6 text-slate-300 mx-auto" aria-hidden="true" />
+                                    <p>No <code className="font-mono">pm.test(...)</code> assertions ran for this response.</p>
+                                </div>
+                            ) : (
+                                testResults.map((t, idx) => (
+                                    <div
+                                        key={`${t.name}-${idx}`}
+                                        className={`rounded-lg border px-3 py-2.5 text-xs ${
+                                            t.passed
+                                                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+                                                : 'border-rose-200 bg-rose-50/70 text-rose-950'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                {t.passed ? (
+                                                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                                                ) : (
+                                                    <XCircle className="h-4 w-4 text-rose-600 shrink-0" aria-hidden="true" />
+                                                )}
+                                                <span className="font-semibold truncate">{t.name}</span>
+                                                <span
+                                                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                                        t.passed ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                                                    }`}
+                                                >
+                                                    {t.passed ? 'PASS' : 'FAIL'}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 font-mono">
+                                                {t.source && <span>{t.source}</span>}
+                                                {typeof t.durationMs === 'number' && <span>{t.durationMs} ms</span>}
+                                            </div>
+                                        </div>
+                                        {t.error && (
+                                            <p className="mt-1.5 pl-6 font-mono text-[11px] text-rose-800">{t.error}</p>
+                                        )}
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    )}
+
+                    {tab === 'console' && (
+                        <div id="resp-panel-console" role="tabpanel" aria-labelledby="resp-tab-console" className="p-4">
+                            {scriptLogs.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-slate-500 space-y-1">
+                                    <Terminal className="h-6 w-6 text-slate-300 mx-auto" aria-hidden="true" />
+                                    <p>No script console output yet. Use <code className="font-mono">console.log(...)</code> inside your scripts.</p>
+                                </div>
+                            ) : (
+                                <div
+                                    className="api-code-surface max-h-[360px] overflow-auto rounded-lg border border-slate-800 bg-[#0b1120] p-3 font-mono text-xs space-y-1.5"
+                                    style={{ backgroundColor: '#0b1120', color: '#f1f5f9' }}
+                                >
+                                    {scriptLogs.map((entry, idx) => (
+                                        <div key={idx} className="flex items-start gap-2 border-b border-slate-800/70 pb-1 last:border-0">
+                                            <span
+                                                className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                                                style={{
+                                                    color:
+                                                        entry.level === 'error'
+                                                            ? '#fda4af'
+                                                            : entry.level === 'warn'
+                                                              ? '#fcd34d'
+                                                              : '#7dd3fc',
+                                                }}
+                                            >
+                                                {entry.level}
+                                            </span>
+                                            <span className="break-all whitespace-pre-wrap flex-1" style={{ color: '#e2e8f0' }}>
+                                                {entry.message}
+                                            </span>
+                                            {entry.source && (
+                                                <span className="text-[10px] shrink-0" style={{ color: '#64748b' }}>
+                                                    {entry.source}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </>
             )}
+
+            {/* Save Multiple Response Fields to Environment Dialog */}
+            <Dialog
+                isOpen={extractOpen}
+                onClose={() => setExtractOpen(false)}
+                title="Save Response Values to Environment"
+                subtitle="Extract one or multiple fields into Environment variables for subsequent API requests."
+                maxWidth="xl"
+            >
+                <div className="space-y-4">
+                    {writableEnvs.length === 0 ? (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                            No writable Environment found. Open the <strong>Environments</strong> tab and create a Project or Personal environment first.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                                <label className="block space-y-1">
+                                    <span className="ent-label">Target Environment</span>
+                                    <CustomSelect
+                                        searchable={false}
+                                        value={targetEnvObj?.id ?? ''}
+                                        onChange={setTargetEnvId}
+                                        ariaLabel="Target Environment"
+                                        options={writableEnvs.map((e) => ({
+                                            label: e.scope === 'personal' ? `Personal: ${e.name}` : e.name,
+                                            value: e.id,
+                                        }))}
+                                    />
+                                </label>
+                                <div className="flex justify-end">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setExtractRows((prev) => [...prev, makeExtractRow()])}
+                                    >
+                                        <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                        Add Field
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <datalist id="resp-json-paths-list">
+                                {flattenedFields.map((f) => (
+                                    <option key={f.path} value={f.path} />
+                                ))}
+                            </datalist>
+                            <datalist id="env-var-keys-list">
+                                {existingVarKeys.map((k) => (
+                                    <option key={k} value={k} />
+                                ))}
+                            </datalist>
+
+                            <div className="space-y-2">
+                                {extractRows.map((row) => {
+                                    const preview = resolveRowPreview(row);
+                                    return (
+                                        <div
+                                            key={row.id}
+                                            className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-2"
+                                        >
+                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                                                <div className="md:col-span-4 space-y-1">
+                                                    <span className="text-[11px] font-medium text-slate-600">JSON Path</span>
+                                                    <input
+                                                        type="text"
+                                                        list="resp-json-paths-list"
+                                                        value={row.jsonPath}
+                                                        onChange={(e) =>
+                                                            setExtractRows((prev) =>
+                                                                prev.map((r) =>
+                                                                    r.id === row.id ? { ...r, jsonPath: e.target.value } : r
+                                                                )
+                                                            )
+                                                        }
+                                                        placeholder="e.g. token or franchise.franchiseId"
+                                                        className="ent-input w-full text-xs font-mono"
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-3 space-y-1">
+                                                    <span className="text-[11px] font-medium text-slate-600">Prefix (optional)</span>
+                                                    <input
+                                                        type="text"
+                                                        value={row.prefix}
+                                                        onChange={(e) =>
+                                                            setExtractRows((prev) =>
+                                                                prev.map((r) =>
+                                                                    r.id === row.id ? { ...r, prefix: e.target.value } : r
+                                                                )
+                                                            )
+                                                        }
+                                                        placeholder='e.g. Bearer '
+                                                        className="ent-input w-full text-xs font-mono"
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-3 space-y-1">
+                                                    <span className="text-[11px] font-medium text-slate-600">Env Variable</span>
+                                                    <input
+                                                        type="text"
+                                                        list="env-var-keys-list"
+                                                        value={row.varKey}
+                                                        onChange={(e) => {
+                                                            const nextKey = e.target.value;
+                                                            const matchSecret = Boolean(existingEnvVars.find((v) => v.key === nextKey)?.secret);
+                                                            setExtractRows((prev) =>
+                                                                prev.map((r) =>
+                                                                    r.id === row.id
+                                                                        ? { ...r, varKey: nextKey, secret: matchSecret ? true : r.secret }
+                                                                        : r
+                                                                )
+                                                            );
+                                                        }}
+                                                        placeholder="e.g. token"
+                                                        className="ent-input w-full text-xs font-mono"
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-2 flex items-center justify-end gap-2 pt-4">
+                                                    <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={row.secret}
+                                                            onChange={(e) =>
+                                                                setExtractRows((prev) =>
+                                                                    prev.map((r) =>
+                                                                        r.id === row.id ? { ...r, secret: e.target.checked } : r
+                                                                    )
+                                                                )
+                                                            }
+                                                            className="rounded border-slate-300"
+                                                        />
+                                                        Secret
+                                                    </label>
+                                                    {extractRows.length > 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setExtractRows((prev) => prev.filter((r) => r.id !== row.id))
+                                                            }
+                                                            aria-label="Remove mapping"
+                                                            className="text-slate-400 hover:text-rose-600"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="text-[11px] font-mono truncate">
+                                                {preview.found ? (
+                                                    <span className="text-emerald-700">
+                                                        Preview: <span className="bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">{preview.finalValue}</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-amber-700">Path not matched in current JSON response</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
+
+                    <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                        <Button type="button" variant="secondary" onClick={() => setExtractOpen(false)}>
+                            Cancel
+                        </Button>
+                        {writableEnvs.length > 0 && (
+                            <>
+                                {canEditRequest && onAppendPostScript && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={savingVars}
+                                        onClick={() => handleCommitExtract(true)}
+                                    >
+                                        <Code2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                                        Save &amp; Add Auto-Script
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    disabled={savingVars}
+                                    onClick={() => handleCommitExtract(false)}
+                                >
+                                    {savingVars ? 'Saving...' : 'Save to Env'}
+                                </Button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            </Dialog>
         </section>
     );
 }

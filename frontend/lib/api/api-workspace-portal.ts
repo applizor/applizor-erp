@@ -23,7 +23,9 @@ import {
     type ApiHistoryPage,
     type ApiRequestDetail,
     type ApiRequestInput,
+    type ApiScripts,
     type ApiTreeFolder,
+    type ApiVariablePatchInput,
     type ApiWorkspaceCapabilities,
     type ApiWorkspacePermissionInput,
     type ApiWorkspacePermissionRow,
@@ -143,9 +145,16 @@ export const portalApiWorkspace = {
     updateCollection: (
         projectId: string,
         collectionId: string,
-        input: { name?: string; description?: string | null; documentation?: string | null; expectedVersion?: number }
+        input: { name?: string; description?: string | null; documentation?: string | null; scripts?: ApiScripts | null; expectedVersion?: number }
     ): Promise<ApiCollectionDetail> =>
         api.put(`${base(projectId)}/collections/${collectionId}`, input).then((res) => res.data),
+
+    patchCollectionVariables: (
+        projectId: string,
+        collectionId: string,
+        input: ApiVariablePatchInput
+    ): Promise<ApiCollectionDetail> =>
+        api.patch(`${base(projectId)}/collections/${collectionId}/variables`, input).then((res) => res.data),
 
     deleteCollection: (projectId: string, collectionId: string, force = false): Promise<void> =>
         api
@@ -165,7 +174,7 @@ export const portalApiWorkspace = {
     updateFolder: (
         projectId: string,
         folderId: string,
-        input: { name?: string; description?: string | null; documentation?: string | null; parentId?: string | null; expectedVersion?: number }
+        input: { name?: string; description?: string | null; documentation?: string | null; scripts?: ApiScripts | null; parentId?: string | null; expectedVersion?: number }
     ): Promise<ApiFolderDetail> =>
         api.put(`${base(projectId)}/folders/${folderId}`, input).then((res) => res.data),
 
@@ -216,6 +225,13 @@ export const portalApiWorkspace = {
         input: { name?: string; description?: string; variables?: ApiEnvironmentVariable[]; expectedVersion?: number }
     ): Promise<ApiEnvironmentRecord> =>
         api.put(`${base(projectId)}/environments/${envId}`, input).then((res) => res.data),
+
+    patchEnvironmentVariables: (
+        projectId: string,
+        envId: string,
+        input: ApiVariablePatchInput
+    ): Promise<ApiEnvironmentRecord> =>
+        api.patch(`${base(projectId)}/environments/${envId}/variables`, input).then((res) => res.data),
 
     duplicateEnvironment: (projectId: string, envId: string, scope?: 'project' | 'personal'): Promise<ApiEnvironmentRecord> =>
         api.post(`${base(projectId)}/environments/${envId}/duplicate`, scope ? { scope } : {}).then((res) => res.data),

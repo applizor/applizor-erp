@@ -775,3 +775,84 @@ describe('collection / folder / request documentation', () => {
         expect(denied.statusCode).toBe(403);
     });
 });
+
+describe('multi-variable patching & scripts', () => {
+    it('batch-sets and unsets multiple environment variables while preserving existing secret flags', async () => {
+        const previousKey = config.ENCRYPTION_KEY;
+        config.ENCRYPTION_KEY = 'unit-test-key';
+        try {
+            const res = await call(
+                apiWorkspaceController.patchEnvironmentVariables,
+                staffReq('u-manager', {
+                    params: { envId: 'env-1' },
+                    body: {
+                        set: [
+                            { key: 'API_TOKEN', value: 'fresh-secret-token' },
+                            { key: 'TOKEN_USER', value: 'itlab1' },
+                            { key: 'FRANCHISE_ID', value: '42' },
+                        ],
+                        unset: ['UNUSED_KEY'],
+                    },
+                }),
+            );
+            expect(res.statusCode).toBe(200);
+            const stored = environments.find((e) => e.id === 'env-1')!;
+            const apiTokenRow = stored.variables.find((v: any) => v.key === 'API_TOKEN');
+            expect(apiTokenRow.secret).toBe(true);
+            expect(apiTokenRow.value).toMatch(/^enc:/);
+            expect(stored.variables.find((v: any) => v.key === 'TOKEN_USER').value).toBe('itlab1');
+            expect(stored.variables.find((v: any) => v.key === 'FRANCHISE_ID').value).toBe('42');
+            expect(res.body.variables.find((v: any) => v.key === 'API_TOKEN').value).toBe(MASK);
+        } finally {
+            config.ENCRYPTION_KEY = previousKey;
+        }
+    });
+
+    it('denies patchEnvironmentVariables on shared project env for regular staff members without permission', async () => {
+        const denied = await call(
+            apiWorkspaceController.patchEnvironmentVariables,
+            staffReq('u-member', {
+                params: { envId: 'env-1' },
+                body: { set: [{ key: 'token', value: 'abc' }] },
+            }),
+        );
+        expect(denied.statusCode).toBe(403);
+    });
+
+    it('saves collection, folder & request scripts and returns inheritedScripts chain on getRequestDetail', async () => {
+        await call(
+            apiWorkspaceController.updateCollection,
+            staffReq('u-manager', {
+                params: { collectionId: 'col-1' },
+                body: { scripts: { preRequest: 'console.log("col-pre");' } },
+            }),
+        );
+        await call(
+            apiWorkspaceController.updateFolder,
+            staffReq('u-manager', {
+                params: { folderId: 'f-1' },
+                body: { scripts: { postResponse: 'console.log("folder-post");' } },
+            }),
+        );
+        await call(
+            apiWorkspaceController.updateRequest,
+            staffReq('u-manager', {
+                params: { requestId: 'r-1' },
+                body: { scripts: { postResponse: 'pm.environment.set("token", pm.response.json().token);' } },
+            }),
+        );
+
+        const detail = await call(
+            apiWorkspaceController.getRequestDetail,
+            staffReq('u-member', { params: { requestId: 'r-1' } }),
+        );
+        expect(detail.statusCode).toBe(200);
+        expect(detail.body.scripts).toEqual({
+            postResponse: 'pm.environment.set("token", pm.response.json().token);',
+        });
+        expect(detail.body.inheritedScripts).toEqual([
+            { scope: 'collection', id: 'col-1', name: 'Main API', scripts: { preRequest: 'console.log("col-pre");' } },
+            { scope: 'folder', id: 'f-1', name: 'Users', scripts: { postResponse: 'console.log("folder-post");' } },
+        ]);
+    });
+});

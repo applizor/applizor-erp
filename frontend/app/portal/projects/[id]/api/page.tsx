@@ -38,16 +38,18 @@ import {
     type ApiHistoryFilter,
     type ApiRequestDetail,
     type ApiRequestInput,
+    type ApiScripts,
     type ApiWorkspaceCapabilities,
 } from '@/lib/api/api-workspace';
 import { portalApiWorkspace } from '@/lib/api/api-workspace-portal';
-import { executeInBrowser } from '@/lib/api/browser-executor';
+import { orchestrateApiExecution } from '@/lib/api/api-script-execution';
 import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
 import { RequestEditor, type ExecutionMode } from '@/components/api-workspace/RequestEditor';
 import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
 import { EnvironmentPanel } from '@/components/api-workspace/EnvironmentPanel';
 import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
 import { MarkdownDocPanel } from '@/components/api-workspace/MarkdownView';
+import { CollectionFolderScriptsCard } from '@/components/api-workspace/CollectionFolderScriptsCard';
 
 type PageTab = 'workbench' | 'environments' | 'history';
 const PORTAL_API_TABS: readonly PageTab[] = ['workbench', 'environments', 'history'];
@@ -118,6 +120,19 @@ function PortalProjectApiWorkspaceContent() {
     const lastExecuteArgsRef = useRef<any>(null);
     const abortRef = useRef<AbortController | null>(null);
     const execSeqRef = useRef(0);
+    const responseCacheRef = useRef<
+        Record<
+            string,
+            {
+                result: ApiExecutionResult | null;
+                error: string | null;
+                errorCode: string | null;
+                errorSuggestion: string | null;
+            }
+        >
+    >({});
+    const [sessionVars, setSessionVars] = useState<Record<string, string>>({});
+    const [postScriptAppend, setPostScriptAppend] = useState<{ seq: number; code: string } | null>(null);
 
     const [historyEntries, setHistoryEntries] = useState<ApiHistoryEntry[]>([]);
     const [historyTotal, setHistoryTotal] = useState(0);
@@ -235,6 +250,32 @@ function PortalProjectApiWorkspaceContent() {
         };
     }, [projectId, selection]);
 
+    useEffect(() => {
+        if (selection?.kind === 'request') {
+            const cached = responseCacheRef.current[selection.id];
+            setExecResult(cached?.result ?? null);
+            setExecError(cached?.error ?? null);
+            setExecErrorCode(cached?.errorCode ?? null);
+            setExecErrorSuggestion(cached?.errorSuggestion ?? null);
+        } else {
+            setExecResult(null);
+            setExecError(null);
+            setExecErrorCode(null);
+            setExecErrorSuggestion(null);
+        }
+        setPostScriptAppend(null);
+    }, [selection]);
+
+    useEffect(() => {
+        if (selection?.kind !== 'request') return;
+        responseCacheRef.current[selection.id] = {
+            result: execResult,
+            error: execError,
+            errorCode: execErrorCode,
+            errorSuggestion: execErrorSuggestion,
+        };
+    }, [selection, execResult, execError, execErrorCode, execErrorSuggestion]);
+
     const guardUnsavedAndSelect = async (next: Selection) => {
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
@@ -254,14 +295,24 @@ function PortalProjectApiWorkspaceContent() {
         () => environments.find((e) => e.id === selectedEnvId) ?? null,
         [environments, selectedEnvId]
     );
+
+    const canModifyEnv = useCallback(
+        (env: ApiEnvironmentRecord) => {
+            if (env.scope === 'personal') return Boolean(caps?.actorKind !== 'client');
+            return Boolean(caps?.canManageEnvironments || caps?.canManageVariables);
+        },
+        [caps]
+    );
+
     const envVarMap = useMemo(() => {
         const map: Record<string, string> = {};
-        if (!selectedEnv) return map;
-        for (const v of environmentVariables(selectedEnv)) {
-            if (v.enabled !== false && v.key && !v.secret) map[v.key] = v.value;
+        if (selectedEnv) {
+            for (const v of environmentVariables(selectedEnv)) {
+                if (v.enabled !== false && v.key && !v.secret) map[v.key] = v.value;
+            }
         }
-        return map;
-    }, [selectedEnv]);
+        return { ...map, ...sessionVars };
+    }, [selectedEnv, sessionVars]);
 
     const runExecute = useCallback(
         async (args: any) => {
@@ -277,37 +328,57 @@ function PortalProjectApiWorkspaceContent() {
             setExecErrorCode(null);
             setExecErrorSuggestion(null);
             try {
-                let res: ApiExecutionResult;
-                if (args.mode === 'browser') {
-                    res = await executeInBrowser({ ...args, variables: envVarMap }, controller.signal);
-                } else {
-                    const isInheritAuth =
-                        args.auth &&
-                        typeof args.auth === 'object' &&
-                        String(args.auth.type ?? '').toLowerCase() === 'inherit';
-                    res = await portalApiWorkspace.execute(
-                        projectId,
-                        {
-                            requestId: args.requestId,
-                            environmentId: selectedEnvId || null,
-                            timeoutMs: args.timeoutMs,
-                            followRedirects: args.followRedirects,
-                            ...(args.isDirty
-                                ? {
-                                      method: args.method,
-                                      url: args.url,
-                                      headers: args.headers,
-                                      queryParams: args.queryParams,
-                                      body: args.body,
-                                      ...(!isInheritAuth ? { auth: args.auth } : {}),
-                                  }
-                                : {}),
-                        },
-                        selectedEnvId || null,
-                        controller.signal
-                    );
-                    res.executionMode = 'server';
+                const baseVars: Record<string, string> = {};
+                if (selectedEnv) {
+                    for (const v of environmentVariables(selectedEnv)) {
+                        if (v.enabled !== false && v.key && !v.secret) baseVars[v.key] = v.value;
+                    }
                 }
+                const activeReq =
+                    args.requestId && requestDetail?.id === args.requestId ? requestDetail : null;
+                const foundInTree = args.requestId ? findRequestNode(collections, args.requestId) : null;
+                const collectionNode = foundInTree
+                    ? findTreeNode(collections, foundInTree.collectionId, 'collection')
+                    : null;
+                const canModifySelectedEnv = selectedEnv ? canModifyEnv(selectedEnv) : false;
+                const canEditCollection = Boolean(
+                    collectionNode && hasApiAccess(collectionNode.node.myAccess, 'edit')
+                );
+
+                const res = await orchestrateApiExecution({
+                    mode: args.mode,
+                    requestId: args.requestId,
+                    requestName: activeReq?.name ?? foundInTree?.request.name ?? 'Request',
+                    method: args.method,
+                    url: args.url,
+                    headers: args.headers,
+                    queryParams: args.queryParams,
+                    pathParams: args.pathParams,
+                    body: args.body,
+                    auth: args.auth,
+                    scripts: args.scripts as ApiScripts | undefined,
+                    timeoutMs: args.timeoutMs,
+                    followRedirects: args.followRedirects,
+                    isDirty: args.isDirty,
+                    requestDetail: activeReq,
+                    selectedEnv,
+                    baseEnvVars: baseVars,
+                    sessionVars,
+                    canModifySelectedEnv,
+                    canEditCollectionVars: canEditCollection,
+                    signal: controller.signal,
+                    executeServer: (input, sig) =>
+                        portalApiWorkspace.execute(projectId, input, selectedEnvId || null, sig),
+                    patchEnvVariables: (envId, patch) =>
+                        portalApiWorkspace.patchEnvironmentVariables(projectId, envId, patch),
+                    patchColVariables: (colId, patch) =>
+                        portalApiWorkspace.patchCollectionVariables(projectId, colId, patch),
+                    onEnvUpdated: (updated) => {
+                        setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                    },
+                    onSessionVarsUpdated: (nextSess) => setSessionVars(nextSess),
+                });
+
                 if (execSeqRef.current !== seq) return;
                 setExecResult(res);
                 if (res.error) {
@@ -315,6 +386,8 @@ function PortalProjectApiWorkspaceContent() {
                     setExecErrorCode(res.errorCode ?? null);
                     setExecErrorSuggestion(res.suggestion ?? null);
                     toast.error(res.error);
+                } else if (res.scriptError) {
+                    toast.warning(`Script error: ${res.scriptError}`);
                 }
             } catch (err) {
                 if (controller.signal.aborted || execSeqRef.current !== seq) return;
@@ -327,7 +400,7 @@ function PortalProjectApiWorkspaceContent() {
                 if (execSeqRef.current === seq) setExecuting(false);
             }
         },
-        [projectId, envVarMap, selectedEnvId, toast]
+        [projectId, selectedEnv, selectedEnvId, canModifyEnv, requestDetail, collections, sessionVars, toast]
     );
 
     const { theme } = useTheme();
@@ -541,6 +614,7 @@ function PortalProjectApiWorkspaceContent() {
                                             : undefined
                                     }
                                     onDirtyChange={setEditorDirty}
+                                    externalPostScriptAppend={postScriptAppend}
                                 />
                                 <ResponsePanel
                                     result={execResult}
@@ -548,6 +622,22 @@ function PortalProjectApiWorkspaceContent() {
                                     error={execError}
                                     errorCode={execErrorCode}
                                     errorSuggestion={execErrorSuggestion}
+                                    downloadName={foundReq.request.name.replace(/\W+/g, '_')}
+                                    activeEnv={selectedEnv}
+                                    environments={environments}
+                                    canSaveToEnv={canModifyEnv}
+                                    canEditRequest={hasApiAccess(foundReq.request.myAccess, 'edit')}
+                                    onSaveEnvVariables={async (envId, entries) => {
+                                        const updated = await portalApiWorkspace.patchEnvironmentVariables(
+                                            projectId,
+                                            envId,
+                                            { set: entries }
+                                        );
+                                        setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                                    }}
+                                    onAppendPostScript={(code) => {
+                                        setPostScriptAppend({ seq: Date.now(), code });
+                                    }}
                                     onRetryBrowserDirect={() => {
                                         if (!lastExecuteArgsRef.current) return;
                                         setExecutionMode('browser');
@@ -558,27 +648,50 @@ function PortalProjectApiWorkspaceContent() {
                         )}
 
                         {(selection?.kind === 'collection' || selection?.kind === 'folder') && foundNode && (
-                            <MarkdownDocPanel
-                                title={`${selection.kind === 'collection' ? 'Collection' : 'Folder'} Documentation`}
-                                markdown={selection.kind === 'collection' ? collectionDetail?.documentation ?? '' : folderDetail?.documentation ?? ''}
-                                canEdit={selection.kind === 'collection' ? hasApiAccess(foundNode.node.myAccess, 'manage') : hasApiAccess(foundNode.node.myAccess, 'edit')}
-                                onSave={async (next) => {
-                                    if (selection.kind === 'collection') {
-                                        const updated = await portalApiWorkspace.updateCollection(projectId, selection.id, {
-                                            documentation: next,
-                                            expectedVersion: collectionDetail?.version,
-                                        });
-                                        setCollectionDetail(updated);
-                                    } else {
-                                        const updated = await portalApiWorkspace.updateFolder(projectId, selection.id, {
-                                            documentation: next,
-                                            expectedVersion: folderDetail?.version,
-                                        });
-                                        setFolderDetail(updated);
-                                    }
-                                    toast.success('Documentation saved');
-                                }}
-                            />
+                            <div className="space-y-4">
+                                <MarkdownDocPanel
+                                    title={`${selection.kind === 'collection' ? 'Collection' : 'Folder'} Documentation`}
+                                    markdown={selection.kind === 'collection' ? collectionDetail?.documentation ?? '' : folderDetail?.documentation ?? ''}
+                                    canEdit={selection.kind === 'collection' ? hasApiAccess(foundNode.node.myAccess, 'manage') : hasApiAccess(foundNode.node.myAccess, 'edit')}
+                                    onSave={async (next) => {
+                                        if (selection.kind === 'collection') {
+                                            const updated = await portalApiWorkspace.updateCollection(projectId, selection.id, {
+                                                documentation: next,
+                                                expectedVersion: collectionDetail?.version,
+                                            });
+                                            setCollectionDetail(updated);
+                                        } else {
+                                            const updated = await portalApiWorkspace.updateFolder(projectId, selection.id, {
+                                                documentation: next,
+                                                expectedVersion: folderDetail?.version,
+                                            });
+                                            setFolderDetail(updated);
+                                        }
+                                        toast.success('Documentation saved');
+                                    }}
+                                />
+                                <CollectionFolderScriptsCard
+                                    title={`${selection.kind === 'collection' ? 'Collection' : 'Folder'} Scripts (inherited by child requests)`}
+                                    initialScripts={selection.kind === 'collection' ? collectionDetail?.scripts : folderDetail?.scripts}
+                                    canEdit={selection.kind === 'collection' ? hasApiAccess(foundNode.node.myAccess, 'manage') : hasApiAccess(foundNode.node.myAccess, 'edit')}
+                                    onSave={async (scripts) => {
+                                        if (selection.kind === 'collection') {
+                                            const updated = await portalApiWorkspace.updateCollection(projectId, selection.id, {
+                                                scripts,
+                                                expectedVersion: collectionDetail?.version,
+                                            });
+                                            setCollectionDetail(updated);
+                                        } else {
+                                            const updated = await portalApiWorkspace.updateFolder(projectId, selection.id, {
+                                                scripts,
+                                                expectedVersion: folderDetail?.version,
+                                            });
+                                            setFolderDetail(updated);
+                                        }
+                                        toast.success('Scripts saved');
+                                    }}
+                                />
+                            </div>
                         )}
 
                         {selection?.kind === 'doc' && docDetail && (

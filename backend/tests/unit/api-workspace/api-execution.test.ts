@@ -755,3 +755,24 @@ describe('GET history (self actor)', () => {
         expect(prisma.apiRequestHistory.findMany).toHaveBeenCalledTimes(0);
     });
 });
+
+describe('runtimeVariables execution overrides', () => {
+    it('overrides environment variables for a single server execution', async () => {
+        const res = await call(
+            executeRequest,
+            staffReq({
+                body: {
+                    projectId: PROJECT,
+                    method: 'GET',
+                    url: '{{BASE_URL}}/me',
+                    headers: { Authorization: '{{token}}' },
+                    environmentId: 'env-1',
+                    runtimeVariables: { token: 'Bearer live-script-token' },
+                },
+            }),
+        );
+        expect(res.statusCode).toBe(200);
+        expect(lastAxiosConfig().url).toBe('https://api.example.com/me');
+        expect(lastAxiosConfig().headers.Authorization).toBe('Bearer live-script-token');
+    });
+});

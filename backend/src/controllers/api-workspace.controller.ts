@@ -50,7 +50,8 @@ const MAX_DOC_CONTENT = 200000;
 const MAX_DOC_CHAIN_DEPTH = 20;
 const MAX_DOC_TREE_DEPTH = 50;
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
-const MAX_ENV_VARIABLES = 150;
+const MAX_ENV_VARIABLES = 500;
+const MAX_SCRIPT_LENGTH = 50_000;
 const MAX_CANDIDATE_PAGE_SIZE = 100;
 const MAX_MATRIX_PAGE_SIZE = 100;
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -73,6 +74,7 @@ type RequestNode = {
     order: number;
     version: number;
     hasDocumentation: boolean;
+    hasScripts?: boolean;
     myAccess: ApiAccessLevel;
 };
 
@@ -83,12 +85,18 @@ type TreeNode = {
     order: number;
     version: number;
     hasDocumentation: boolean;
+    hasScripts?: boolean;
     hasAuth: boolean;
     variableCount?: number;
     myAccess: ApiAccessLevel;
     isContainer?: boolean;
     folders: TreeNode[];
     requests: RequestNode[];
+};
+
+type ApiScriptsPayload = {
+    preRequest?: string;
+    postResponse?: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -251,6 +259,38 @@ function optionalJson(value: unknown, field: string, kind: 'array' | 'object' | 
         return value;
     }
     return value;
+}
+
+function optionalScripts(value: unknown): ApiScriptsPayload | null | undefined {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    if (typeof value !== 'object' || Array.isArray(value)) {
+        throw new WorkspaceValidationError('scripts must be an object');
+    }
+    const raw = value as Record<string, unknown>;
+    const out: ApiScriptsPayload = {};
+    for (const field of ['preRequest', 'postResponse'] as const) {
+        if (raw[field] === undefined || raw[field] === null) continue;
+        if (typeof raw[field] !== 'string') {
+            throw new WorkspaceValidationError(`scripts.${field} must be a string`);
+        }
+        if (raw[field].length > MAX_SCRIPT_LENGTH) {
+            throw new WorkspaceValidationError(`scripts.${field} must be at most ${MAX_SCRIPT_LENGTH} characters`);
+        }
+        if (raw[field].trim().length > 0) {
+            out[field] = raw[field];
+        }
+    }
+    return Object.keys(out).length > 0 ? out : null;
+}
+
+function hasAnyScripts(raw: unknown): boolean {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+    const obj = raw as Record<string, unknown>;
+    return (
+        (typeof obj.preRequest === 'string' && obj.preRequest.trim().length > 0) ||
+        (typeof obj.postResponse === 'string' && obj.postResponse.trim().length > 0)
+    );
 }
 
 function assertProjectMatch(paramProjectId: string | undefined, resourceProjectId: string, label: string): void {
@@ -570,6 +610,157 @@ function shapeFolderForResponse(row: any): any {
     };
 }
 
+type VariablePatchEntry = {
+    key: string;
+    value: string;
+    secret?: boolean;
+    enabled?: boolean;
+    description?: string;
+    clearSecret?: boolean;
+};
+
+function validateVariablePatchBody(body: any): { set: VariablePatchEntry[]; unset: string[] } {
+    const rawSet = body?.set;
+    const rawUnset = body?.unset;
+
+    const set: VariablePatchEntry[] = [];
+    if (rawSet !== undefined) {
+        if (!Array.isArray(rawSet)) throw new WorkspaceValidationError('set must be an array');
+        if (rawSet.length > MAX_ENV_VARIABLES) {
+            throw new WorkspaceValidationError(`set must have at most ${MAX_ENV_VARIABLES} entries`);
+        }
+        for (let i = 0; i < rawSet.length; i += 1) {
+            const item = rawSet[i];
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                throw new WorkspaceValidationError(`set[${i}] must be an object`);
+            }
+            const key = typeof item.key === 'string' ? item.key.trim() : '';
+            if (!ENV_KEY_PATTERN.test(key) || isUnsafeKey(key)) {
+                throw new WorkspaceValidationError(`set[${i}].key "${key}" is invalid`);
+            }
+            const value = item.value === undefined || item.value === null ? '' : String(item.value);
+            const secret = typeof item.secret === 'boolean' ? item.secret : undefined;
+            const enabled = typeof item.enabled === 'boolean' ? item.enabled : undefined;
+            const description =
+                typeof item.description === 'string' ? item.description.slice(0, 500) : undefined;
+            const clearSecret = item.clearSecret === true;
+            set.push({ key, value, secret, enabled, description, clearSecret });
+        }
+    }
+
+    const unset: string[] = [];
+    if (rawUnset !== undefined) {
+        if (!Array.isArray(rawUnset)) throw new WorkspaceValidationError('unset must be an array');
+        for (let i = 0; i < rawUnset.length; i += 1) {
+            const key = typeof rawUnset[i] === 'string' ? rawUnset[i].trim() : '';
+            if (!key || isUnsafeKey(key)) continue;
+            unset.push(key);
+        }
+    }
+
+    return { set, unset };
+}
+
+function mergePatchedStoredVariables(
+    existing: unknown,
+    set: VariablePatchEntry[],
+    unset: string[],
+): any[] {
+    const unsetSet = new Set(unset);
+    const list: any[] = [];
+    const indexByKey = new Map<string, number>();
+
+    if (Array.isArray(existing)) {
+        for (const raw of existing) {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+            const key = typeof (raw as any).key === 'string' ? (raw as any).key.trim() : '';
+            if (!key || isUnsafeKey(key) || unsetSet.has(key) || indexByKey.has(key)) continue;
+            indexByKey.set(key, list.length);
+            list.push({ ...(raw as Record<string, any>), key });
+        }
+    }
+
+    for (const patch of set) {
+        const existingIdx = indexByKey.get(patch.key);
+        const existingRow = existingIdx !== undefined ? list[existingIdx] : undefined;
+        const secret = patch.secret !== undefined ? patch.secret : Boolean(existingRow?.secret);
+        const enabled = patch.enabled !== undefined ? patch.enabled : true;
+        const description =
+            patch.description !== undefined ? patch.description : existingRow?.description;
+
+        let storedVal: string;
+        if (!secret) {
+            storedVal = patch.clearSecret ? '' : patch.value;
+        } else if (patch.clearSecret) {
+            storedVal = '';
+        } else if (patch.value !== '' && !isMaskedSecret(patch.value)) {
+            storedVal = encryptSecretValue(patch.value);
+        } else {
+            storedVal =
+                typeof existingRow?.value === 'string' && existingRow.value !== ''
+                    ? existingRow.value
+                    : patch.value === ''
+                      ? ''
+                      : encryptSecretValue('');
+        }
+
+        const merged: Record<string, any> = { key: patch.key, value: storedVal, secret, enabled };
+        if (description) merged.description = description;
+
+        if (existingIdx !== undefined) {
+            list[existingIdx] = merged;
+        } else {
+            if (list.length >= MAX_ENV_VARIABLES) {
+                throw new WorkspaceValidationError(`variables must have at most ${MAX_ENV_VARIABLES} entries`);
+            }
+            indexByKey.set(patch.key, list.length);
+            list.push(merged);
+        }
+    }
+
+    return list;
+}
+
+async function resolveRequestScriptChain(request: any, collection: any) {
+    const chain: Array<{ scope: 'collection' | 'folder'; id: string; name: string; scripts: ApiScriptsPayload }> = [];
+    if (hasAnyScripts(collection?.scripts)) {
+        chain.push({
+            scope: 'collection',
+            id: collection.id,
+            name: collection.name,
+            scripts: collection.scripts,
+        });
+    }
+
+    const folderChain: Array<{ id: string; name: string; scripts: ApiScriptsPayload }> = [];
+    let currentFolderId: string | null = request?.folderId ?? null;
+    const visited = new Set<string>();
+    let depth = 0;
+
+    while (currentFolderId && depth < 20 && !visited.has(currentFolderId)) {
+        visited.add(currentFolderId);
+        depth += 1;
+        const folder = await prisma.apiFolder?.findFirst?.({
+            where: { id: currentFolderId, collectionId: request.collectionId },
+            select: { id: true, name: true, parentId: true, scripts: true },
+        });
+        if (!folder) break;
+        if (hasAnyScripts(folder.scripts)) {
+            folderChain.unshift({
+                id: folder.id,
+                name: folder.name,
+                scripts: folder.scripts as ApiScriptsPayload,
+            });
+        }
+        currentFolderId = folder.parentId ?? null;
+    }
+
+    for (const f of folderChain) {
+        chain.push({ scope: 'folder', ...f });
+    }
+    return chain;
+}
+
 // ---------------------------------------------------------------------------
 // Docs helpers
 // ---------------------------------------------------------------------------
@@ -704,6 +895,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                 documentation: true,
                 collectionAuth: true,
                 variables: true,
+                scripts: true,
                 order: true,
                 version: true,
             },
@@ -723,6 +915,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                           description: true,
                           documentation: true,
                           folderAuth: true,
+                          scripts: true,
                           order: true,
                           version: true,
                       },
@@ -740,6 +933,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                           method: true,
                           url: true,
                           documentation: true,
+                          scripts: true,
                           order: true,
                           version: true,
                       },
@@ -790,6 +984,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                           order: r.order ?? 0,
                           version: r.version ?? 1,
                           hasDocumentation: Boolean(r.documentation && r.documentation.trim().length > 0),
+                          ...(hasAnyScripts(r.scripts) ? { hasScripts: true } : {}),
                           myAccess: folderLevel,
                       }))
                     : [];
@@ -803,6 +998,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                     order: folder.order ?? 0,
                     version: folder.version ?? 1,
                     hasDocumentation: Boolean(folder.documentation && folder.documentation.trim().length > 0),
+                    ...(hasAnyScripts(folder.scripts) ? { hasScripts: true } : {}),
                     hasAuth: Boolean(folder.folderAuth && (folder.folderAuth as any)?.type !== 'none'),
                     myAccess:
                         folderLevel ??
@@ -833,6 +1029,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                       order: r.order ?? 0,
                       version: r.version ?? 1,
                       hasDocumentation: Boolean(r.documentation && r.documentation.trim().length > 0),
+                      ...(hasAnyScripts(r.scripts) ? { hasScripts: true } : {}),
                       myAccess: colLevel,
                   }))
                 : [];
@@ -846,6 +1043,7 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                 order: col.order ?? 0,
                 version: col.version ?? 1,
                 hasDocumentation: Boolean(col.documentation && col.documentation.trim().length > 0),
+                ...(hasAnyScripts(col.scripts) ? { hasScripts: true } : {}),
                 hasAuth: Boolean(col.collectionAuth && (col.collectionAuth as any)?.type !== 'none'),
                 variableCount: Array.isArray(col.variables) ? col.variables.length : 0,
                 myAccess:
@@ -900,6 +1098,7 @@ export const createProjectCollection = async (req: ApiWorkspaceRequest, res: Res
         const documentation = optionalString(req.body?.documentation, 'documentation', MAX_DOC_CONTENT);
         const collectionAuthRaw = optionalJson(req.body?.collectionAuth, 'collectionAuth', 'object');
         const variablesRaw = req.body?.variables === undefined ? undefined : validateEnvVariables(req.body.variables);
+        const scriptsRaw = optionalScripts(req.body?.scripts);
         const order = await nextCollectionOrder(projectId);
 
         const collection = await prisma.$transaction(async (tx) => {
@@ -911,6 +1110,7 @@ export const createProjectCollection = async (req: ApiWorkspaceRequest, res: Res
                     documentation: documentation ?? null,
                     collectionAuth: collectionAuthRaw ? encryptAuthSecrets(collectionAuthRaw) : undefined,
                     variables: variablesRaw ? (toStoredEnvVariables(variablesRaw, []) as any) : undefined,
+                    ...(scriptsRaw ? { scripts: scriptsRaw as any } : {}),
                     order,
                     createdById: actorSubjectId(actor),
                 },
@@ -972,8 +1172,32 @@ export const updateCollection = async (req: ApiWorkspaceRequest, res: Response) 
             const incomingVars = validateEnvVariables(req.body.variables);
             data.variables = toStoredEnvVariables(incomingVars, collection.variables);
         }
+        if (req.body?.scripts !== undefined) {
+            data.scripts = optionalScripts(req.body.scripts) ?? null;
+        }
 
         const updated = await prisma.apiCollection.update({ where: { id: collectionId }, data });
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'collection', 'updated', collectionId);
+        res.json(shapeCollectionForResponse(updated));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const patchCollectionVariables = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const collectionId = String(req.params.collectionId || '');
+        const collection = await requireCollectionLevel(actor, collectionId, 'edit', getParamProjectId(req));
+        assertVersionMatch(collection.version, optionalExpectedVersion(req.body), 'collection');
+
+        const { set, unset } = validateVariablePatchBody(req.body ?? {});
+        const mergedVars = mergePatchedStoredVariables(collection.variables, set, unset);
+
+        const updated = await prisma.apiCollection.update({
+            where: { id: collectionId },
+            data: { variables: mergedVars as any, version: { increment: 1 } },
+        });
         emitWorkspaceChange(collection.projectId, actor.companyId, 'collection', 'updated', collectionId);
         res.json(shapeCollectionForResponse(updated));
     } catch (error) {
@@ -1037,6 +1261,7 @@ export const duplicateCollection = async (req: ApiWorkspaceRequest, res: Respons
                     documentation: source.documentation,
                     collectionAuth: source.collectionAuth ?? undefined,
                     variables: source.variables ?? undefined,
+                    scripts: source.scripts ?? undefined,
                     order,
                     createdById: actorSubjectId(actor),
                 },
@@ -1060,6 +1285,7 @@ export const duplicateCollection = async (req: ApiWorkspaceRequest, res: Respons
                             description: f.description,
                             documentation: f.documentation,
                             folderAuth: f.folderAuth ?? undefined,
+                            scripts: f.scripts ?? undefined,
                             order: f.order,
                         },
                     });
@@ -1079,10 +1305,12 @@ export const duplicateCollection = async (req: ApiWorkspaceRequest, res: Respons
                         url: r.url,
                         headers: r.headers ?? undefined,
                         queryParams: r.queryParams ?? undefined,
+                        pathParams: r.pathParams ?? undefined,
                         body: r.body ?? undefined,
                         auth: r.auth ?? undefined,
                         documentation: r.documentation ?? undefined,
                         examples: r.examples ?? undefined,
+                        scripts: r.scripts ?? undefined,
                         order: r.order,
                     })) as any,
                 });
@@ -1129,6 +1357,7 @@ export const createFolder = async (req: ApiWorkspaceRequest, res: Response) => {
         const description = optionalString(req.body?.description, 'description');
         const documentation = optionalString(req.body?.documentation, 'documentation', MAX_DOC_CONTENT);
         const folderAuthRaw = optionalJson(req.body?.folderAuth, 'folderAuth', 'object');
+        const scriptsRaw = optionalScripts(req.body?.scripts);
         const order = await nextFolderOrder(collectionId, parentId ?? null);
 
         const folder = await prisma.apiFolder.create({
@@ -1139,6 +1368,7 @@ export const createFolder = async (req: ApiWorkspaceRequest, res: Response) => {
                 description: description ?? null,
                 documentation: documentation ?? null,
                 folderAuth: folderAuthRaw ? encryptAuthSecrets(folderAuthRaw) : undefined,
+                ...(scriptsRaw ? { scripts: scriptsRaw as any } : {}),
                 order,
             },
         });
@@ -1168,6 +1398,9 @@ export const updateFolder = async (req: ApiWorkspaceRequest, res: Response) => {
         if (req.body?.folderAuth !== undefined) {
             const incomingAuth = optionalJson(req.body.folderAuth, 'folderAuth', 'object');
             data.folderAuth = mergeAuthSecrets(folder.folderAuth, incomingAuth);
+        }
+        if (req.body?.scripts !== undefined) {
+            data.scripts = optionalScripts(req.body.scripts) ?? null;
         }
         if (req.body?.parentId !== undefined) {
             const newParentId = optionalId(req.body.parentId, 'parentId') ?? null;
@@ -1290,6 +1523,7 @@ export const duplicateFolder = async (req: ApiWorkspaceRequest, res: Response) =
                     description: folder.description,
                     documentation: folder.documentation,
                     folderAuth: folder.folderAuth ?? undefined,
+                    scripts: folder.scripts ?? undefined,
                     order,
                 },
             });
@@ -1312,6 +1546,7 @@ export const duplicateFolder = async (req: ApiWorkspaceRequest, res: Response) =
                             description: f.description,
                             documentation: f.documentation,
                             folderAuth: f.folderAuth ?? undefined,
+                            scripts: f.scripts ?? undefined,
                             order: f.order,
                         },
                     });
@@ -1331,10 +1566,12 @@ export const duplicateFolder = async (req: ApiWorkspaceRequest, res: Response) =
                         url: r.url,
                         headers: r.headers ?? undefined,
                         queryParams: r.queryParams ?? undefined,
+                        pathParams: r.pathParams ?? undefined,
                         body: r.body ?? undefined,
                         auth: r.auth ?? undefined,
                         documentation: r.documentation ?? undefined,
                         examples: r.examples ?? undefined,
+                        scripts: r.scripts ?? undefined,
                         order: r.order,
                     })) as any,
                 });
@@ -1374,6 +1611,9 @@ function buildRequestData(body: any, partial: boolean, existing?: any): Record<s
     const queryParams = optionalJson(body?.queryParams, 'queryParams', 'array');
     if (queryParams !== undefined) data.queryParams = queryParams;
 
+    const pathParams = optionalJson(body?.pathParams, 'pathParams', 'array');
+    if (pathParams !== undefined) data.pathParams = pathParams;
+
     // Allow JSON objects, arrays, and primitives inside body (bulk POST/PUT payloads!)
     const requestBody = optionalJson(body?.body, 'body', 'any');
     if (requestBody !== undefined) data.body = requestBody;
@@ -1393,6 +1633,10 @@ function buildRequestData(body: any, partial: boolean, existing?: any): Record<s
 
     const documentation = optionalString(body?.documentation, 'documentation', MAX_DOC_CONTENT);
     if (documentation !== undefined) data.documentation = documentation;
+
+    if (body?.scripts !== undefined) {
+        data.scripts = optionalScripts(body.scripts) ?? null;
+    }
 
     return data;
 }
@@ -1509,10 +1753,12 @@ export const duplicateRequest = async (req: ApiWorkspaceRequest, res: Response) 
                 url: request.url,
                 headers: request.headers ?? undefined,
                 queryParams: request.queryParams ?? undefined,
+                pathParams: request.pathParams ?? undefined,
                 body: request.body ?? undefined,
                 auth: request.auth ?? undefined,
                 documentation: request.documentation ?? undefined,
                 examples: request.examples ?? undefined,
+                scripts: request.scripts ?? undefined,
                 order,
             },
         });
@@ -1528,9 +1774,16 @@ export const getRequestDetail = async (req: ApiWorkspaceRequest, res: Response) 
     try {
         const actor = getActor(req);
         const requestId = String(req.params.requestId || '');
-        const { request } = await requireRequestLevel(actor, requestId, 'view', getParamProjectId(req));
+        const { request, collection } = await requireRequestLevel(actor, requestId, 'view', getParamProjectId(req));
 
-        res.json(shapeRequestForResponse(request));
+        const [inheritedScripts] = await Promise.all([resolveRequestScriptChain(request, collection)]);
+        const shaped = shapeRequestForResponse(request);
+        if (inheritedScripts.length > 0) shaped.inheritedScripts = inheritedScripts;
+        if (Array.isArray(collection?.variables) && collection.variables.length > 0) {
+            shaped.collectionVariables = maskEnvVariables(collection.variables);
+        }
+
+        res.json(shaped);
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1856,6 +2109,50 @@ export const updateEnvironment = async (req: ApiWorkspaceRequest, res: Response)
         }
 
         const updated = await prisma.apiEnvironment.update({ where: { id: envId }, data });
+        emitWorkspaceChange(environment.projectId, actor.companyId, 'environment', 'updated', envId);
+        res.json(maskEnvironment(updated));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const patchEnvironmentVariables = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const envId = String(req.params.envId || '');
+        const environment = await loadEnvironment(envId);
+        assertProjectMatch(getParamProjectId(req), environment.projectId, 'Environment');
+        await assertProjectApiActor(actor, environment.projectId);
+        assertVersionMatch(environment.version, optionalExpectedVersion(req.body), 'environment');
+
+        if (environment.scope === 'personal') {
+            if (!isPersonalEnvOwner(actor, environment)) {
+                throw new ApiAccessError(403, 'Only the owner can modify a personal environment');
+            }
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            if (!hasPersonalEnvAccess(caps)) {
+                throw new ApiAccessError(
+                    403,
+                    'API access denied: API workspace access is required to modify personal environments',
+                );
+            }
+        } else {
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            if (!caps.isFullAdmin && !caps.canManageEnvironments && !caps.canManageVariables) {
+                throw new ApiAccessError(
+                    403,
+                    'You do not have permission to update project environment variables. Ask a project manager for "Manage Variables" or use a Personal environment.',
+                );
+            }
+        }
+
+        const { set, unset } = validateVariablePatchBody(req.body ?? {});
+        const mergedVars = mergePatchedStoredVariables(environment.variables, set, unset);
+
+        const updated = await prisma.apiEnvironment.update({
+            where: { id: envId },
+            data: { variables: mergedVars as any, version: { increment: 1 } },
+        });
         emitWorkspaceChange(environment.projectId, actor.companyId, 'environment', 'updated', envId);
         res.json(maskEnvironment(updated));
     } catch (error) {

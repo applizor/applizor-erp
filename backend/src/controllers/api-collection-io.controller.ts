@@ -56,6 +56,7 @@ const MAX_EXPORT_DEPTH = 50;
 const MAX_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_DOC_LENGTH = 50_000;
+const MAX_SCRIPT_LENGTH = 50_000;
 const MAX_URL_LENGTH = 4000;
 const MAX_RAW_URL_LENGTH = 16_000;
 const MAX_CURL_LENGTH = 100_000;
@@ -388,14 +389,18 @@ function exportCollectionVariables(variables: unknown, includeSecrets: boolean):
 
 type ParsedPair = { key: string; value: string; enabled: boolean; description?: string };
 
+type ParsedScripts = { preRequest?: string; postResponse?: string };
+
 type ParsedRequestData = {
     name: string;
     method: string;
     url: string;
     headers: ParsedPair[] | null;
     queryParams: ParsedPair[] | null;
+    pathParams: ParsedPair[] | null;
     body: any | null;
     auth: any | null;
+    scripts: ParsedScripts | null;
     documentation: string | null;
     order: number;
 };
@@ -405,6 +410,7 @@ type ParsedFolderData = {
     description: string | null;
     documentation: string | null;
     folderAuth: any | null;
+    scripts: ParsedScripts | null;
     order: number;
     folders: ParsedFolderData[];
     requests: ParsedRequestData[];
@@ -416,6 +422,7 @@ type ParsedCollectionData = {
     documentation: string | null;
     collectionAuth: any | null;
     variables: StoredVariable[] | null;
+    scripts: ParsedScripts | null;
     root: ParsedFolderData;
     warnings: string[];
 };
@@ -511,6 +518,29 @@ function mapQueryParams(request: any, rawUrl: string, ctx: ParseContext): Parsed
         params.push({ key, value, enabled: true });
     });
     return params.length ? params : null;
+}
+
+function mapPathParams(request: any, ctx: ParseContext): ParsedPair[] | null {
+    const vars = request?.url?.variable;
+    if (!Array.isArray(vars) || vars.length === 0) return null;
+    const out: ParsedPair[] = [];
+    for (const entry of vars) {
+        if (!entry || typeof entry !== 'object') continue;
+        const key = typeof entry.key === 'string' ? entry.key.trim() : '';
+        if (!key) continue;
+        if (isUnsafeKey(key)) {
+            ctx.warnings.push(`Skipped unsafe path variable "${key}"`);
+            continue;
+        }
+        const description = extractDescription(entry.description, MAX_DESCRIPTION_LENGTH);
+        out.push({
+            key,
+            value: entry.value === undefined || entry.value === null ? '' : String(entry.value),
+            enabled: entry.disabled !== true,
+            ...(description ? { description } : {}),
+        });
+    }
+    return out.length ? out : null;
 }
 
 /**
@@ -676,6 +706,70 @@ function parseDescriptionAndDocs(source: any): { description: string | null; doc
     return { description, documentation };
 }
 
+function mapPostmanEvents(owner: any, ctx: ParseContext, label: string): ParsedScripts | null {
+    const events = owner?.event;
+    if (!Array.isArray(events) || events.length === 0) return null;
+
+    const preParts: string[] = [];
+    const postParts: string[] = [];
+
+    for (const ev of events) {
+        if (!ev || typeof ev !== 'object') continue;
+        const listen = typeof ev.listen === 'string' ? ev.listen.trim().toLowerCase() : '';
+        if (listen !== 'prerequest' && listen !== 'test') continue;
+        const rawExec = ev.script?.exec;
+        let code = '';
+        if (Array.isArray(rawExec)) {
+            code = rawExec.filter((line: unknown) => typeof line === 'string').join('\n');
+        } else if (typeof rawExec === 'string') {
+            code = rawExec;
+        }
+        if (!code.trim()) continue;
+        if (listen === 'prerequest') preParts.push(code);
+        else postParts.push(code);
+    }
+
+    const out: ParsedScripts = {};
+    if (preParts.length > 0) {
+        const joined = preParts.join('\n');
+        if (joined.length > MAX_SCRIPT_LENGTH) {
+            ctx.warnings.push(`Truncated pre-request script on "${label}" to ${MAX_SCRIPT_LENGTH} chars`);
+            out.preRequest = joined.slice(0, MAX_SCRIPT_LENGTH);
+        } else {
+            out.preRequest = joined;
+        }
+    }
+    if (postParts.length > 0) {
+        const joined = postParts.join('\n');
+        if (joined.length > MAX_SCRIPT_LENGTH) {
+            ctx.warnings.push(`Truncated post-response script on "${label}" to ${MAX_SCRIPT_LENGTH} chars`);
+            out.postResponse = joined.slice(0, MAX_SCRIPT_LENGTH);
+        } else {
+            out.postResponse = joined;
+        }
+    }
+    return Object.keys(out).length > 0 ? out : null;
+}
+
+function exportScriptsEvents(scripts: unknown): any[] | null {
+    if (!scripts || typeof scripts !== 'object' || Array.isArray(scripts)) return null;
+    const raw = scripts as Record<string, unknown>;
+    const events: any[] = [];
+    if (typeof raw.preRequest === 'string' && raw.preRequest.trim()) {
+        events.push({
+            listen: 'prerequest',
+            script: { type: 'text/javascript', exec: raw.preRequest.split('\n') },
+        });
+    }
+    if (typeof raw.postResponse === 'string' && raw.postResponse.trim()) {
+        events.push({
+            listen: 'test',
+            script: { type: 'text/javascript', exec: raw.postResponse.split('\n') },
+        });
+    }
+    return events.length > 0 ? events : null;
+}
+
 function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestData, 'order'> | null {
     const name = trimmedName(item?.name);
     if (!name) {
@@ -704,6 +798,7 @@ function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestDa
     }
 
     const queryParams = mapQueryParams(request, rawUrl, ctx);
+    const pathParams = mapPathParams(request, ctx);
     // Strip query string already captured in queryParams so execution does not duplicate `?k=v&k=v`.
     const baseUrl = queryParams ? stripQueryString(rawUrl) : rawUrl;
     if (baseUrl.length > MAX_URL_LENGTH) {
@@ -725,6 +820,7 @@ function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestDa
     const rawHeaders = mapHeaders(request, ctx);
     const rawAuth = mapAuth(request, ctx);
     const documentation = extractDescription(request.description ?? item.description, MAX_DOC_LENGTH) ?? null;
+    const scripts = mapPostmanEvents(item, ctx, name);
 
     return {
         name,
@@ -733,8 +829,10 @@ function parsePostmanRequest(item: any, ctx: ParseContext): Omit<ParsedRequestDa
         // Pre-encrypt secrets outside the transaction (never throws mid-tx).
         headers: rawHeaders ? encryptRequestHeaders(rawHeaders) : null,
         queryParams,
+        pathParams,
         body: mapBody(request, ctx),
         auth: rawAuth ? encryptAuthSecrets(rawAuth) : null,
+        scripts,
         documentation,
     };
 }
@@ -766,6 +864,7 @@ function parsePostmanItems(items: unknown, depth: number, parent: ParsedFolderDa
                 description,
                 documentation,
                 folderAuth: rawFolderAuth ? encryptAuthSecrets(rawFolderAuth) : null,
+                scripts: mapPostmanEvents(item, ctx, name),
                 order: parent.folders.length + 1,
                 folders: [],
                 requests: [],
@@ -802,12 +901,14 @@ function parsePostmanCollection(payload: unknown, sharedCtx?: ParseContext): Par
     const rawCollectionAuth = mapAuth(collection, ctx);
     const collectionAuth = rawCollectionAuth ? encryptAuthSecrets(rawCollectionAuth) : null;
     const variables = parseCollectionVariables(collection.variable, ctx.warnings);
+    const collectionScripts = mapPostmanEvents(collection, ctx, name);
 
     const root: ParsedFolderData = {
         name,
         description,
         documentation,
         folderAuth: collectionAuth,
+        scripts: collectionScripts,
         order: 0,
         folders: [],
         requests: [],
@@ -820,6 +921,7 @@ function parsePostmanCollection(payload: unknown, sharedCtx?: ParseContext): Par
         documentation,
         collectionAuth,
         variables,
+        scripts: collectionScripts,
         root,
         warnings: ctx.warnings,
     };
@@ -880,6 +982,7 @@ async function createCollectionsFromImport(
                         documentation: parsed.documentation,
                         collectionAuth: parsed.collectionAuth ?? undefined,
                         variables: (parsed.variables as Prisma.InputJsonValue) ?? undefined,
+                        ...(parsed.scripts ? { scripts: parsed.scripts as Prisma.InputJsonValue } : {}),
                         order: baseOrder + idx,
                         createdById,
                     },
@@ -922,8 +1025,10 @@ async function createCollectionsFromImport(
                             url: request.url,
                             headers: (request.headers as Prisma.InputJsonValue) ?? undefined,
                             queryParams: (request.queryParams as Prisma.InputJsonValue) ?? undefined,
+                            pathParams: (request.pathParams as Prisma.InputJsonValue) ?? undefined,
                             body: (request.body as Prisma.InputJsonValue) ?? undefined,
                             auth: (request.auth as Prisma.InputJsonValue) ?? undefined,
+                            ...(request.scripts ? { scripts: request.scripts as Prisma.InputJsonValue } : {}),
                             documentation: request.documentation,
                             order: request.order,
                         });
@@ -954,6 +1059,7 @@ async function createCollectionsFromImport(
                             description: folder.description,
                             documentation: folder.documentation,
                             folderAuth: (folder.folderAuth as Prisma.InputJsonValue) ?? undefined,
+                            ...(folder.scripts ? { scripts: folder.scripts as Prisma.InputJsonValue } : {}),
                             order: folder.order,
                         }));
                         for (let i = 0; i < folderRows.length; i += REQUEST_BATCH_SIZE) {
@@ -977,6 +1083,7 @@ async function createCollectionsFromImport(
                                         description: folder.description,
                                         documentation: folder.documentation,
                                         folderAuth: (folder.folderAuth as Prisma.InputJsonValue) ?? undefined,
+                                        ...(folder.scripts ? { scripts: folder.scripts as Prisma.InputJsonValue } : {}),
                                         order: folder.order,
                                     },
                                 });
@@ -1216,9 +1323,16 @@ function requestToPostmanItem(row: any, includeSecrets: boolean): any {
     };
 
     const query = storedPairs(row.queryParams);
-    request.url = query.length
-        ? { raw: appendQueryString(stripQueryString(String(row.url ?? '')), query), query }
-        : row.url;
+    const pathVars = storedPairs(row.pathParams);
+    if (query.length || pathVars.length) {
+        request.url = {
+            raw: appendQueryString(stripQueryString(String(row.url ?? '')), query),
+            ...(query.length ? { query } : {}),
+            ...(pathVars.length ? { variable: pathVars } : {}),
+        };
+    } else {
+        request.url = row.url;
+    }
 
     const body = storedBody(row.body);
     if (body) request.body = body;
@@ -1230,7 +1344,8 @@ function requestToPostmanItem(row: any, includeSecrets: boolean): any {
         request.description = row.documentation;
     }
 
-    return { name: row.name, request, response: [] };
+    const events = exportScriptsEvents(row.scripts);
+    return { name: row.name, ...(events ? { event: events } : {}), request, response: [] };
 }
 
 function buildExportItems(folders: any[], requests: any[], includeSecrets: boolean): any[] {
@@ -1260,6 +1375,7 @@ function buildExportItems(folders: any[], requests: any[], includeSecrets: boole
             if (visited.has(folder.id)) continue;
             visited.add(folder.id);
             const folderAuth = storedAuth(folder.folderAuth, includeSecrets);
+            const folderEvents = exportScriptsEvents(folder.scripts);
             items.push({
                 name: folder.name,
                 ...(folder.description ? { description: folder.description } : {}),
@@ -1267,6 +1383,7 @@ function buildExportItems(folders: any[], requests: any[], includeSecrets: boole
                     ? { documentation: folder.documentation }
                     : {}),
                 ...(folderAuth ? { auth: folderAuth } : {}),
+                ...(folderEvents ? { event: folderEvents } : {}),
                 item: [
                     ...build(folder.id, depth + 1),
                     ...(requestsByFolder.get(folder.id) ?? []).map((reqRow) =>
@@ -1328,6 +1445,7 @@ export const exportPostmanCollection = async (req: ApiCollectionIoRequest, res: 
 
         const collectionAuth = storedAuth(collection.collectionAuth, includeSecrets);
         const exportedVariables = exportCollectionVariables(collection.variables, includeSecrets);
+        const collectionEvents = exportScriptsEvents(collection.scripts);
 
         const payload: Record<string, any> = {
             info: {
@@ -1341,6 +1459,7 @@ export const exportPostmanCollection = async (req: ApiCollectionIoRequest, res: 
             item: buildExportItems(folders, requests, includeSecrets),
             ...(collectionAuth ? { auth: collectionAuth } : {}),
             ...(exportedVariables.length ? { variable: exportedVariables } : {}),
+            ...(collectionEvents ? { event: collectionEvents } : {}),
         };
 
         if (includeSecrets) {

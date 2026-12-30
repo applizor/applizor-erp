@@ -58,15 +58,17 @@ import {
     type ApiRequestDetail,
     type ApiRequestInput,
     type ApiSavedExample,
+    type ApiScripts,
     type ApiWorkspaceCapabilities,
 } from '@/lib/api/api-workspace';
-import { executeInBrowser } from '@/lib/api/browser-executor';
+import { orchestrateApiExecution } from '@/lib/api/api-script-execution';
 import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
 import { RequestEditor, type ExecutionMode } from '@/components/api-workspace/RequestEditor';
 import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
 import { EnvironmentPanel } from '@/components/api-workspace/EnvironmentPanel';
 import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
 import { MarkdownDocPanel } from '@/components/api-workspace/MarkdownView';
+import { CollectionFolderScriptsCard } from '@/components/api-workspace/CollectionFolderScriptsCard';
 import { AccessPanel } from '@/components/api-workspace/AccessPanel';
 import { ApiAccessMatrix } from '@/components/api-workspace/ApiAccessMatrix';
 
@@ -147,6 +149,19 @@ function ProjectApiWorkspaceContent() {
     const lastExecuteArgsRef = useRef<any>(null);
     const abortRef = useRef<AbortController | null>(null);
     const execSeqRef = useRef(0);
+    const responseCacheRef = useRef<
+        Record<
+            string,
+            {
+                result: ApiExecutionResult | null;
+                error: string | null;
+                errorCode: string | null;
+                errorSuggestion: string | null;
+            }
+        >
+    >({});
+    const [sessionVars, setSessionVars] = useState<Record<string, string>>({});
+    const [postScriptAppend, setPostScriptAppend] = useState<{ seq: number; code: string } | null>(null);
 
     // History state
     const [historyEntries, setHistoryEntries] = useState<ApiHistoryEntry[]>([]);
@@ -316,6 +331,32 @@ function ProjectApiWorkspaceContent() {
         };
     }, [selection, fetchSelectedDetail]);
 
+    useEffect(() => {
+        if (selection?.kind === 'request') {
+            const cached = responseCacheRef.current[selection.id];
+            setExecResult(cached?.result ?? null);
+            setExecError(cached?.error ?? null);
+            setExecErrorCode(cached?.errorCode ?? null);
+            setExecErrorSuggestion(cached?.errorSuggestion ?? null);
+        } else {
+            setExecResult(null);
+            setExecError(null);
+            setExecErrorCode(null);
+            setExecErrorSuggestion(null);
+        }
+        setPostScriptAppend(null);
+    }, [selection]);
+
+    useEffect(() => {
+        if (selection?.kind !== 'request') return;
+        responseCacheRef.current[selection.id] = {
+            result: execResult,
+            error: execError,
+            errorCode: execErrorCode,
+            errorSuggestion: execErrorSuggestion,
+        };
+    }, [selection, execResult, execError, execErrorCode, execErrorSuggestion]);
+
     const guardUnsavedAndSelect = async (next: Selection) => {
         if (next?.kind === selection?.kind && next?.id === selection?.id) return;
         if (editorDirty && selection?.kind === 'request') {
@@ -337,18 +378,27 @@ function ProjectApiWorkspaceContent() {
         [environments, selectedEnvId]
     );
 
+    const canModifyEnv = useCallback(
+        (env: ApiEnvironmentRecord) => {
+            if (env.scope === 'personal') return true;
+            return Boolean(caps?.isFullAdmin || caps?.canManageEnvironments || caps?.canManageVariables);
+        },
+        [caps]
+    );
+
     const envVarMap = useMemo(() => {
         const map: Record<string, string> = {};
-        if (!selectedEnv) return map;
-        for (const v of environmentVariables(selectedEnv)) {
-            if (v.enabled !== false && v.key && !v.secret) {
-                map[v.key] = v.value;
+        if (selectedEnv) {
+            for (const v of environmentVariables(selectedEnv)) {
+                if (v.enabled !== false && v.key && !v.secret) {
+                    map[v.key] = v.value;
+                }
             }
         }
-        return map;
-    }, [selectedEnv]);
+        return { ...map, ...sessionVars };
+    }, [selectedEnv, sessionVars]);
 
-    // Execution (dual mode + AbortController + sequence guard!)
+    // Execution (dual mode + Postman pre/post script sandbox + AbortController + sequence guard!)
     const runExecute = useCallback(
         async (args: {
             requestId?: string;
@@ -356,8 +406,10 @@ function ProjectApiWorkspaceContent() {
             url: string;
             headers: any[];
             queryParams: any[];
+            pathParams?: any[];
             body: any;
             auth: any;
+            scripts?: ApiScripts;
             timeoutMs?: number;
             followRedirects?: boolean;
             mode: ExecutionMode;
@@ -376,47 +428,53 @@ function ProjectApiWorkspaceContent() {
             setExecErrorSuggestion(null);
 
             try {
-                let res: ApiExecutionResult;
-                if (args.mode === 'browser') {
-                    res = await executeInBrowser(
-                        {
-                            method: args.method,
-                            url: args.url,
-                            headers: args.headers,
-                            queryParams: args.queryParams,
-                            body: args.body,
-                            auth: args.auth,
-                            variables: envVarMap,
-                            timeoutMs: args.timeoutMs,
-                        },
-                        controller.signal
-                    );
-                } else {
-                    const isInheritAuth =
-                        args.auth &&
-                        typeof args.auth === 'object' &&
-                        String(args.auth.type ?? '').toLowerCase() === 'inherit';
-                    res = await apiWorkspaceApi.execute(
-                        {
-                            requestId: args.requestId,
-                            environmentId: selectedEnvId || null,
-                            timeoutMs: args.timeoutMs,
-                            followRedirects: args.followRedirects,
-                            ...(args.isDirty
-                                ? {
-                                      method: args.method,
-                                      url: args.url,
-                                      headers: args.headers,
-                                      queryParams: args.queryParams,
-                                      body: args.body,
-                                      ...(!isInheritAuth ? { auth: args.auth } : {}),
-                                  }
-                                : {}),
-                        },
-                        controller.signal
-                    );
-                    res.executionMode = 'server';
+                const baseVars: Record<string, string> = {};
+                if (selectedEnv) {
+                    for (const v of environmentVariables(selectedEnv)) {
+                        if (v.enabled !== false && v.key && !v.secret) baseVars[v.key] = v.value;
+                    }
                 }
+                const activeReq =
+                    args.requestId && requestDetail?.id === args.requestId ? requestDetail : null;
+                const foundInTree = args.requestId ? findRequestNode(collections, args.requestId) : null;
+                const collectionNode = foundInTree
+                    ? findTreeNode(collections, foundInTree.collectionId, 'collection')
+                    : null;
+                const canModifySelectedEnv = selectedEnv ? canModifyEnv(selectedEnv) : false;
+                const canEditCollection = Boolean(
+                    collectionNode && hasApiAccess(collectionNode.node.myAccess, 'edit')
+                );
+
+                const res = await orchestrateApiExecution({
+                    mode: args.mode,
+                    requestId: args.requestId,
+                    requestName: activeReq?.name ?? foundInTree?.request.name ?? 'Request',
+                    method: args.method,
+                    url: args.url,
+                    headers: args.headers,
+                    queryParams: args.queryParams,
+                    pathParams: args.pathParams,
+                    body: args.body,
+                    auth: args.auth,
+                    scripts: args.scripts,
+                    timeoutMs: args.timeoutMs,
+                    followRedirects: args.followRedirects,
+                    isDirty: args.isDirty,
+                    requestDetail: activeReq,
+                    selectedEnv,
+                    baseEnvVars: baseVars,
+                    sessionVars,
+                    canModifySelectedEnv,
+                    canEditCollectionVars: canEditCollection,
+                    signal: controller.signal,
+                    executeServer: (input, sig) => apiWorkspaceApi.execute(input, sig),
+                    patchEnvVariables: (envId, patch) => apiWorkspaceApi.patchEnvironmentVariables(envId, patch),
+                    patchColVariables: (colId, patch) => apiWorkspaceApi.patchCollectionVariables(colId, patch),
+                    onEnvUpdated: (updated) => {
+                        setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                    },
+                    onSessionVarsUpdated: (nextSess) => setSessionVars(nextSess),
+                });
 
                 if (execSeqRef.current !== seq) return;
                 setExecResult(res);
@@ -425,6 +483,8 @@ function ProjectApiWorkspaceContent() {
                     setExecErrorCode(res.errorCode ?? null);
                     setExecErrorSuggestion(res.suggestion ?? null);
                     toast.error(res.error);
+                } else if (res.scriptError) {
+                    toast.warning(`Script error: ${res.scriptError}`);
                 }
             } catch (err: any) {
                 if (controller.signal.aborted || execSeqRef.current !== seq) return;
@@ -437,7 +497,7 @@ function ProjectApiWorkspaceContent() {
                 if (execSeqRef.current === seq) setExecuting(false);
             }
         },
-        [envVarMap, selectedEnvId, toast]
+        [selectedEnv, canModifyEnv, requestDetail, collections, sessionVars, toast]
     );
 
     const handleRetryBrowserDirect = () => {
@@ -994,6 +1054,7 @@ function ProjectApiWorkspaceContent() {
                                     onCopyCurl={handleCopyCurl}
                                     onDirtyChange={setEditorDirty}
                                     onRemoveExample={handleRemoveExample}
+                                    externalPostScriptAppend={postScriptAppend}
                                 />
                                 <ResponsePanel
                                     result={execResult}
@@ -1002,6 +1063,19 @@ function ProjectApiWorkspaceContent() {
                                     errorCode={execErrorCode}
                                     errorSuggestion={execErrorSuggestion}
                                     downloadName={foundReq.request.name.replace(/\W+/g, '_')}
+                                    activeEnv={selectedEnv}
+                                    environments={environments}
+                                    canSaveToEnv={canModifyEnv}
+                                    canEditRequest={hasApiAccess(foundReq.request.myAccess, 'edit')}
+                                    onSaveEnvVariables={async (envId, entries) => {
+                                        const updated = await apiWorkspaceApi.patchEnvironmentVariables(envId, {
+                                            set: entries,
+                                        });
+                                        setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                                    }}
+                                    onAppendPostScript={(code) => {
+                                        setPostScriptAppend({ seq: Date.now(), code });
+                                    }}
                                     onRetryBrowserDirect={handleRetryBrowserDirect}
                                     onSaveExample={hasApiAccess(foundReq.request.myAccess, 'edit') ? handleSaveExample : undefined}
                                 />
@@ -1063,6 +1137,35 @@ function ProjectApiWorkspaceContent() {
                                             setFolderDetail(updated);
                                         }
                                         toast.success('Documentation saved');
+                                    }}
+                                />
+                                <CollectionFolderScriptsCard
+                                    title={`${selection.kind === 'collection' ? 'Collection' : 'Folder'} Scripts (inherited by child requests)`}
+                                    initialScripts={
+                                        selection.kind === 'collection'
+                                            ? collectionDetail?.scripts
+                                            : folderDetail?.scripts
+                                    }
+                                    canEdit={
+                                        selection.kind === 'collection'
+                                            ? hasApiAccess(foundNode.node.myAccess, 'manage')
+                                            : hasApiAccess(foundNode.node.myAccess, 'edit')
+                                    }
+                                    onSave={async (scripts) => {
+                                        if (selection.kind === 'collection') {
+                                            const updated = await apiWorkspaceApi.updateCollection(selection.id, {
+                                                scripts,
+                                                expectedVersion: collectionDetail?.version,
+                                            });
+                                            setCollectionDetail(updated);
+                                        } else {
+                                            const updated = await apiWorkspaceApi.updateFolder(selection.id, {
+                                                scripts,
+                                                expectedVersion: folderDetail?.version,
+                                            });
+                                            setFolderDetail(updated);
+                                        }
+                                        toast.success('Scripts saved');
                                     }}
                                 />
                             </div>

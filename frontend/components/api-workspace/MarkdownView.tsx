@@ -1,16 +1,17 @@
 'use client';
 
 /**
- * Sanitized markdown rendering + an inline view/edit panel used across the API
- * workspace (request docs tab, collection/folder docs, standalone docs tree).
+ * Sanitized documentation viewer + Rich Text (and Markdown source) editor
+ * used across the API workspace (request docs tab, collection/folder docs,
+ * standalone doc pages).
  *
- * Rendering: `renderMarkdown` escapes raw HTML itself, then DOMPurify sanitizes
- * the generated HTML (XSS defense in depth). DOMPurify needs the DOM, so the
- * sanitized output is only produced after mount to keep SSR/hydration identical.
+ * - Supports legacy Markdown (`renderMarkdown`) AND rich HTML (`RichTextEditor`)
+ *   with DOMPurify sanitization on both paths (XSS defense in depth).
  */
 import { useEffect, useId, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { FileText, Pencil, Save, X } from 'lucide-react';
+import RichTextEditor from '@/components/ui/RichTextEditor';
 import { apiErrorMessage } from '@/lib/api/api-workspace';
 import { renderMarkdown } from './markdown';
 
@@ -33,7 +34,25 @@ const PROSE_CLASSES = [
     '[&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_blockquote]:text-slate-500 [&_blockquote]:my-2',
     '[&_hr]:my-4 [&_hr]:border-slate-200',
     '[&_del]:line-through [&_del]:text-slate-400',
+    '[&_table]:w-full [&_table]:border-collapse [&_table]:my-3 [&_th]:border [&_th]:border-slate-200 [&_th]:bg-slate-50 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_td]:border [&_td]:border-slate-200 [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs',
 ].join(' ');
+
+const HTML_CONTENT_REGEX = /^\s*<(?:p|h[1-6]|ul|ol|li|blockquote|pre|code|strong|em|b|i|u|table|thead|tbody|tr|th|td|a|div|span|br|hr|img)\b[^>]*>/i;
+
+function isRichHtmlContent(content: string): boolean {
+    return HTML_CONTENT_REGEX.test(content) || /<\/(?:p|h[1-6]|ul|ol|div|table|blockquote|pre)>/i.test(content);
+}
+
+export function hasMeaningfulDocContent(content: string): boolean {
+    if (!content || !content.trim()) return false;
+    if (!isRichHtmlContent(content)) return true;
+    const stripped = content
+        .replace(/<img\b[^>]*>/gi, 'img')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .trim();
+    return stripped.length > 0;
+}
 
 export function MarkdownView({ markdown, className = '' }: { markdown: string; className?: string }) {
     const [mounted, setMounted] = useState(false);
@@ -42,7 +61,8 @@ export function MarkdownView({ markdown, className = '' }: { markdown: string; c
 
     const html = useMemo(() => {
         if (!mounted) return '';
-        const raw = renderMarkdown(markdown);
+        const source = markdown || '';
+        const raw = isRichHtmlContent(source) ? source : renderMarkdown(source);
         return DOMPurify.sanitize(raw, { USE_PROFILES: { html: true } });
     }, [markdown, mounted]);
 
@@ -60,7 +80,7 @@ export interface MarkdownDocPanelProps {
     markdown: string;
     /** edit+ access on the owning node (or project update for standalone docs). */
     canEdit: boolean;
-    /** Persists the next markdown. Rejections surface inline. */
+    /** Persists the next documentation string. Rejections surface inline. */
     onSave: (next: string) => Promise<void>;
     emptyLabel?: string;
     placeholder?: string;
@@ -75,13 +95,14 @@ export function MarkdownDocPanel({
     canEdit,
     onSave,
     emptyLabel = 'No documentation yet.',
-    placeholder = 'Write documentation in Markdown…',
+    placeholder = 'Write documentation (headings, bold, lists, tables, links, code)…',
     notice,
     className = '',
 }: MarkdownDocPanelProps) {
     const editorId = useId();
     const helpId = `${editorId}-help`;
     const [editing, setEditing] = useState(false);
+    const [editorMode, setEditorMode] = useState<'rich' | 'markdown'>('rich');
     const [previewSplit, setPreviewSplit] = useState(false);
     const [draft, setDraft] = useState('');
     const [saving, setSaving] = useState(false);
@@ -94,6 +115,8 @@ export function MarkdownDocPanel({
 
     const startEditing = () => {
         setDraft(markdown);
+        setEditorMode('rich');
+        setPreviewSplit(false);
         setError(null);
         setEditing(true);
     };
@@ -102,7 +125,7 @@ export function MarkdownDocPanel({
         setSaving(true);
         setError(null);
         try {
-            await onSave(draft);
+            await onSave(hasMeaningfulDocContent(draft) ? draft : '');
             setEditing(false);
         } catch (saveError) {
             setError(apiErrorMessage(saveError, 'Failed to save documentation'));
@@ -134,35 +157,75 @@ export function MarkdownDocPanel({
 
             {editing ? (
                 <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <label htmlFor={editorId} className="text-xs font-medium text-slate-600">
-                            Markdown Editor
+                            Documentation Editor
                         </label>
-                        <button
-                            type="button"
-                            onClick={() => setPreviewSplit((v) => !v)}
-                            className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                            {previewSplit ? 'Editor Only' : 'Split Preview'}
-                        </button>
-                    </div>
-                    <div className={previewSplit ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : ''}>
-                        <textarea
-                            id={editorId}
-                            value={draft}
-                            onChange={(event) => setDraft(event.target.value)}
-                            placeholder={placeholder}
-                            className="ent-textarea min-h-[240px] w-full font-mono text-xs"
-                            aria-describedby={helpId}
-                        />
-                        {previewSplit && (
-                            <div className="min-h-[240px] rounded-xl border border-slate-900/[0.08] bg-white/70 p-3.5 overflow-auto">
-                                {draft.trim() ? <MarkdownView markdown={draft} /> : <p className="text-xs text-slate-400">Preview appears here…</p>}
+                        <div className="flex items-center gap-1.5">
+                            <div className="inline-flex rounded-lg border border-slate-900/[0.08] bg-slate-100/80 p-0.5 text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setEditorMode('rich')}
+                                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                                        editorMode === 'rich' ? 'bg-[#111827] text-white font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    Rich Text
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setEditorMode('markdown')}
+                                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                                        editorMode === 'markdown' ? 'bg-[#111827] text-white font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    Markdown Source
+                                </button>
                             </div>
-                        )}
+                            {editorMode === 'markdown' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setPreviewSplit((v) => !v)}
+                                    className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    {previewSplit ? 'Editor Only' : 'Split Preview'}
+                                </button>
+                            )}
+                        </div>
                     </div>
+
+                    {editorMode === 'rich' ? (
+                        <div className="min-h-[260px]">
+                            <RichTextEditor
+                                value={draft}
+                                onChange={setDraft}
+                                placeholder={placeholder}
+                                showPostButton={false}
+                                className="min-h-[260px]"
+                            />
+                        </div>
+                    ) : (
+                        <div className={previewSplit ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : ''}>
+                            <textarea
+                                id={editorId}
+                                value={draft}
+                                onChange={(event) => setDraft(event.target.value)}
+                                placeholder={placeholder}
+                                className="ent-textarea min-h-[240px] w-full font-mono text-xs"
+                                aria-describedby={helpId}
+                            />
+                            {previewSplit && (
+                                <div className="min-h-[240px] rounded-xl border border-slate-900/[0.08] bg-white/70 p-3.5 overflow-auto">
+                                    {draft.trim() ? <MarkdownView markdown={draft} /> : <p className="text-xs text-slate-400">Preview appears here…</p>}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     <p id={helpId} className="text-xs text-slate-500">
-                        Markdown supported (headings, bold, links, code blocks, lists)
+                        {editorMode === 'rich'
+                            ? 'Rich text formatting, headings, tables, code blocks, links, and images supported (Markdown shortcuts also work).'
+                            : 'Markdown supported (headings, bold, links, code blocks, lists)'}
                     </p>
                     {error && (
                         <p className="text-xs font-medium text-rose-600" role="alert">
@@ -188,7 +251,7 @@ export function MarkdownDocPanel({
                         </button>
                     </div>
                 </div>
-            ) : markdown.trim() ? (
+            ) : hasMeaningfulDocContent(markdown) ? (
                 <MarkdownView markdown={markdown} />
             ) : (
                 <div className="flex items-center gap-2 rounded-md border border-dashed border-slate-200 px-3 py-4 text-xs font-medium text-slate-400">

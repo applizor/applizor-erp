@@ -1719,8 +1719,21 @@
   color: var(--glass-accent);
 }
 
-[data-theme="liquid-glass"] :is(.bg-slate-900, .bg-gray-900, .bg-primary-900) :is(.text-slate-300, .text-slate-400, .text-slate-500, .text-gray-300, .text-gray-400, .text-gray-500) {
-  color: #cbd5e1;
+[data-theme="liquid-glass"] :is(.bg-slate-900, .bg-slate-950, .bg-gray-900, .bg-primary-900) :is(.text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-slate-500, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-400, .text-gray-500) {
+  color: #e2e8f0;
+}
+
+[data-theme] :is(.glass-card, .glass-panel, .glass-surface, .glass-overlay, .ent-card, .portal-page) :is(.api-code-surface, pre.bg-slate-900, pre.bg-slate-950) {
+  background: #0b1120;
+  color: #f1f5f9;
+}
+
+[data-theme] :is(.glass-card, .glass-panel, .glass-surface, .glass-overlay, .ent-card, .portal-page) :is(.api-code-surface, pre.bg-slate-900, pre.bg-slate-950) :is(.text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-slate-500) {
+  color: #e2e8f0;
+}
+
+[data-theme="liquid-glass-dark"] .api-code-surface {
+  background: #070b14;
 }
 
 [data-theme="liquid-glass"] .glass-table thead.bg-slate-900 th {

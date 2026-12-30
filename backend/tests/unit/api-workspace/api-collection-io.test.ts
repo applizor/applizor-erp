@@ -729,3 +729,70 @@ describe('POST /import-postman-environment', () => {
         expect(res.statusCode).toBe(403);
     });
 });
+
+describe('Postman scripts (event prerequest/test) round-trip', () => {
+    it('imports and exports collection, folder, and request event scripts', async () => {
+        const imported = await call(
+            ioController.importPostmanCollection,
+            staffReq('u-manager', {
+                body: {
+                    projectId: PROJECT,
+                    collection: {
+                        info: { name: 'Scripted API' },
+                        event: [
+                            { listen: 'prerequest', script: { exec: ['console.log("col-pre");'] } },
+                        ],
+                        item: [
+                            {
+                                name: 'Auth',
+                                event: [
+                                    { listen: 'test', script: { exec: ['pm.response.to.be.ok;'] } },
+                                ],
+                                item: [
+                                    {
+                                        name: 'Login',
+                                        event: [
+                                            {
+                                                listen: 'test',
+                                                script: {
+                                                    exec: [
+                                                        'const r = pm.response.json();',
+                                                        'pm.environment.set("token", "Bearer " + r.token);',
+                                                    ],
+                                                },
+                                            },
+                                        ],
+                                        request: { method: 'POST', url: '{{baseUrl}}/auth/login' },
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            }),
+        );
+        expect(imported.statusCode).toBe(201);
+
+        const exported = await call(
+            ioController.exportPostmanCollection,
+            staffReq('u-manager', { query: { collectionId: imported.body.collectionId } }),
+        );
+        expect(exported.statusCode).toBe(200);
+        const payload = JSON.parse(exported.sent);
+        expect(payload.event).toEqual([
+            { listen: 'prerequest', script: { type: 'text/javascript', exec: ['console.log("col-pre");'] } },
+        ]);
+        expect(payload.item[0].event).toEqual([
+            { listen: 'test', script: { type: 'text/javascript', exec: ['pm.response.to.be.ok;'] } },
+        ]);
+        expect(payload.item[0].item[0].event).toEqual([
+            {
+                listen: 'test',
+                script: {
+                    type: 'text/javascript',
+                    exec: ['const r = pm.response.json();', 'pm.environment.set("token", "Bearer " + r.token);'],
+                },
+            },
+        ]);
+    });
+});
