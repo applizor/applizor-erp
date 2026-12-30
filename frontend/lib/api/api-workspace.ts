@@ -281,6 +281,8 @@ export interface ApiRequestSummary {
     hasDocumentation?: boolean;
     hasScripts?: boolean;
     myAccess: ApiAccessLevel;
+    createdAt?: string;
+    updatedAt?: string;
 }
 
 export interface ApiTreeFolder {
@@ -295,6 +297,8 @@ export interface ApiTreeFolder {
     variableCount?: number;
     isContainer?: boolean;
     myAccess: ApiAccessLevel;
+    createdAt?: string;
+    updatedAt?: string;
     folders: ApiTreeFolder[];
     requests: ApiRequestSummary[];
 }

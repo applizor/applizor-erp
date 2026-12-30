@@ -15,6 +15,7 @@ import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
     ChevronDown,
     ChevronRight,
+    CheckCheck,
     Copy,
     Download,
     FileText,
@@ -38,6 +39,11 @@ import {
     type ApiRequestSummary,
     type ApiTreeFolder,
 } from '@/lib/api/api-workspace';
+import {
+    countTreeBadges,
+    getRequestBadge,
+    type SeenRequestsMap,
+} from '@/lib/api/api-workspace-badges';
 
 const ACCESS_STYLE: Record<ApiAccessLevel, string> = {
     view: 'bg-slate-100 text-slate-700 border-slate-200',
@@ -197,6 +203,11 @@ export interface ApiTreePanelProps {
     onImportCurl?: (collectionId: string, folderId: string | null) => void;
     onExportPostman?: (collectionId: string) => void;
     onShareNode?: (scope: 'collections' | 'folders' | 'docs', id: string, name: string) => void;
+    onDuplicateRequestNode?: (requestId: string) => void;
+    onDeleteRequestNode?: (requestId: string, name: string) => void;
+    onShareRequestLink?: (requestId: string) => void;
+    seenRequests?: SeenRequestsMap;
+    onMarkAllSeen?: () => void;
 }
 
 function collectAncestorIdsForSelection(
@@ -252,6 +263,11 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
     onImportCurl,
     onExportPostman,
     onShareNode,
+    onDuplicateRequestNode,
+    onDeleteRequestNode,
+    onShareRequestLink,
+    seenRequests,
+    onMarkAllSeen,
 }: ApiTreePanelProps) {
     const [search, setSearch] = useState('');
     const [expanded, setExpanded] = useState<Set<string>>(() => new Set(collections.map((c) => c.id)));
@@ -277,6 +293,13 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
         if (!q) return all;
         return all.filter((d) => d.title.toLowerCase().includes(q));
     }, [docs, q]);
+
+    const seenMap = seenRequests ?? {};
+    const badgeNow = Date.now();
+    const hasAnyBadge = useMemo(() => {
+        const counts = countTreeBadges(collections, [], seenRequests ?? {}, badgeNow);
+        return counts.newCount > 0 || counts.updatedCount > 0;
+    }, [collections, seenRequests, badgeNow]);
 
     const toggleExpand = (id: string) => {
         setExpanded((prev) => {
@@ -431,6 +454,125 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
         );
     };
 
+    const renderRequestActionMenu = (req: ApiRequestSummary) => {
+        if (!onDuplicateRequestNode && !onDeleteRequestNode && !onShareRequestLink) return null;
+        const isOpen = openMenuId === `request:${req.id}`;
+        const canEdit = hasApiAccess(req.myAccess, 'edit');
+        const canManage = hasApiAccess(req.myAccess, 'manage');
+
+        return (
+            <div className="relative shrink-0">
+                <button
+                    type="button"
+                    aria-label={`Actions for ${req.name}`}
+                    aria-haspopup="menu"
+                    aria-expanded={isOpen}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuId(isOpen ? null : `request:${req.id}`);
+                    }}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                >
+                    <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                {isOpen && (
+                    <>
+                        <div className="fixed inset-0 z-30" onClick={() => setOpenMenuId(null)} />
+                        <div role="menu" className="absolute right-0 top-7 z-40 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg text-xs">
+                            {canEdit && onDuplicateRequestNode && (
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenMenuId(null);
+                                        onDuplicateRequestNode(req.id);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50"
+                                >
+                                    <Copy className="h-3.5 w-3.5" /> Duplicate
+                                </button>
+                            )}
+                            {onShareRequestLink && (
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenMenuId(null);
+                                        onShareRequestLink(req.id);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50"
+                                >
+                                    <Share2 className="h-3.5 w-3.5" /> Share link
+                                </button>
+                            )}
+                            {canManage && onDeleteRequestNode && (
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenMenuId(null);
+                                        onDeleteRequestNode(req.id, req.name);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 border-t border-slate-100 mt-1"
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                                </button>
+                            )}
+                        </div>
+                    </>
+                )}
+            </div>
+        );
+    };
+
+    const renderRequestBadge = (req: ApiRequestSummary) => {
+        const badge = getRequestBadge(req, seenMap, badgeNow);
+        if (badge === 'new') {
+            return (
+                <span
+                    className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wide text-emerald-700"
+                    title="New request"
+                >
+                    NEW
+                </span>
+            );
+        }
+        if (badge === 'updated') {
+            return (
+                <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                    title="Recently updated"
+                    aria-label="Recently updated"
+                />
+            );
+        }
+        return null;
+    };
+
+    const renderGroupBadge = (folders: ApiTreeFolder[], requests: ApiRequestSummary[]) => {
+        const { newCount, updatedCount } = countTreeBadges(folders, requests, seenMap, badgeNow);
+        if (!newCount && !updatedCount) return null;
+        const title = [
+            newCount ? `${newCount} new` : '',
+            updatedCount ? `${updatedCount} updated` : '',
+        ]
+            .filter(Boolean)
+            .join(', ');
+        return (
+            <span className="inline-flex shrink-0 items-center gap-1" title={title}>
+                {newCount > 0 && (
+                    <span className="rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wide text-emerald-700">
+                        {newCount}
+                    </span>
+                )}
+                {updatedCount > 0 && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />}
+            </span>
+        );
+    };
+
     const renderFolder = (node: ApiTreeFolder, collectionId: string, depth: number): React.ReactNode => {
         const open = isExpanded(node.id);
         const active = selectedKind === 'folder' && selectedId === node.id;
@@ -459,6 +601,7 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
                         <Folder className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-hidden="true" />
                         <span className="truncate">{node.name}</span>
                     </button>
+                    {renderGroupBadge(node.folders ?? [], node.requests ?? [])}
                     {renderActionMenu('folder', node, collectionId)}
                 </div>
 
@@ -468,18 +611,24 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
                         {(node.requests ?? []).map((req) => {
                             const reqActive = selectedKind === 'request' && selectedId === req.id;
                             return (
-                                <button
+                                <div
                                     key={req.id}
-                                    type="button"
-                                    onClick={() => onSelectRequest(req.id)}
                                     style={{ paddingLeft: `${Math.min(depth + 1, 6) * 12 + 22}px` }}
-                                    className={`w-full flex items-center gap-2 rounded-lg pr-2 py-1.5 text-left text-xs transition-colors ${
+                                    className={`flex items-center gap-1 rounded-lg pr-1 py-1.5 text-xs transition-colors ${
                                         reqActive ? 'bg-primary-50 text-primary-900 font-semibold' : 'text-slate-700 hover:bg-slate-100'
                                     }`}
                                 >
-                                    <MethodChip method={req.method} />
-                                    <span className="truncate flex-1">{req.name}</span>
-                                </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => onSelectRequest(req.id)}
+                                        className="flex flex-1 items-center gap-2 min-w-0 text-left"
+                                    >
+                                        <MethodChip method={req.method} />
+                                        <span className="truncate flex-1">{req.name}</span>
+                                    </button>
+                                    {renderRequestBadge(req)}
+                                    {renderRequestActionMenu(req)}
+                                </div>
                             );
                         })}
                     </div>
@@ -526,6 +675,17 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
                         >
                             <ChevronsDownUp className="h-3.5 w-3.5" />
                         </button>
+                        {onMarkAllSeen && hasAnyBadge && (
+                            <button
+                                type="button"
+                                onClick={onMarkAllSeen}
+                                title="Mark all seen"
+                                aria-label="Mark all requests as seen"
+                                className="rounded p-1 text-primary-600 hover:bg-primary-50"
+                            >
+                                <CheckCheck className="h-3.5 w-3.5" />
+                            </button>
+                        )}
                         {canCreateCollection && onNewCollection && (
                             <button
                                 type="button"
@@ -576,6 +736,7 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
                                         >
                                             <span className="truncate">{col.name}</span>
                                         </button>
+                                        {renderGroupBadge(col.folders ?? [], col.requests ?? [])}
                                         <AccessBadge level={col.myAccess} compact />
                                         {renderActionMenu('collection', col, col.id)}
                                     </div>
@@ -586,19 +747,25 @@ export const ApiTreePanel = React.memo(function ApiTreePanel({
                                             {(col.requests ?? []).map((req) => {
                                                 const reqActive = selectedKind === 'request' && selectedId === req.id;
                                                 return (
-                                                    <button
+                                                    <div
                                                         key={req.id}
-                                                        type="button"
-                                                        onClick={() => onSelectRequest(req.id)}
-                                                        className={`w-full flex items-center gap-2 rounded-lg pl-7 pr-2 py-1.5 text-left text-xs transition-colors ${
+                                                        className={`flex items-center gap-1 rounded-lg pl-7 pr-1 py-1.5 text-xs transition-colors ${
                                                             reqActive
                                                                 ? 'bg-primary-50 text-primary-900 font-semibold'
                                                                 : 'text-slate-700 hover:bg-slate-100'
                                                         }`}
                                                     >
-                                                        <MethodChip method={req.method} />
-                                                        <span className="truncate flex-1">{req.name}</span>
-                                                    </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onSelectRequest(req.id)}
+                                                            className="flex flex-1 items-center gap-2 min-w-0 text-left"
+                                                        >
+                                                            <MethodChip method={req.method} />
+                                                            <span className="truncate flex-1">{req.name}</span>
+                                                        </button>
+                                                        {renderRequestBadge(req)}
+                                                        {renderRequestActionMenu(req)}
+                                                    </div>
                                                 );
                                             })}
                                         </div>

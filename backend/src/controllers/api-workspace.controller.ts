@@ -76,6 +76,8 @@ type RequestNode = {
     hasDocumentation: boolean;
     hasScripts?: boolean;
     myAccess: ApiAccessLevel;
+    createdAt?: string;
+    updatedAt?: string;
 };
 
 type TreeNode = {
@@ -90,9 +92,17 @@ type TreeNode = {
     variableCount?: number;
     myAccess: ApiAccessLevel;
     isContainer?: boolean;
+    createdAt?: string;
+    updatedAt?: string;
     folders: TreeNode[];
     requests: RequestNode[];
 };
+
+function toIsoDateString(value: Date | string | null | undefined): string | undefined {
+    if (!value) return undefined;
+    const d = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
 
 type ApiScriptsPayload = {
     preRequest?: string;
@@ -898,6 +908,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                 scripts: true,
                 order: true,
                 version: true,
+                createdAt: true,
+                updatedAt: true,
             },
         });
         const collectionIds = collections.map((c) => c.id);
@@ -918,6 +930,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                           scripts: true,
                           order: true,
                           version: true,
+                          createdAt: true,
+                          updatedAt: true,
                       },
                   })
                 : [],
@@ -936,6 +950,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                           scripts: true,
                           order: true,
                           version: true,
+                          createdAt: true,
+                          updatedAt: true,
                       },
                   })
                 : [],
@@ -986,6 +1002,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                           hasDocumentation: Boolean(r.documentation && r.documentation.trim().length > 0),
                           ...(hasAnyScripts(r.scripts) ? { hasScripts: true } : {}),
                           myAccess: folderLevel,
+                          createdAt: toIsoDateString(r.createdAt),
+                          updatedAt: toIsoDateString(r.updatedAt),
                       }))
                     : [];
 
@@ -1007,6 +1025,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                             ...requestNodes.map((n) => n.myAccess),
                         ]),
                     isContainer: folderLevel === null,
+                    createdAt: toIsoDateString(folder.createdAt),
+                    updatedAt: toIsoDateString(folder.updatedAt),
                     folders: children,
                     requests: requestNodes,
                 });
@@ -1031,6 +1051,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                       hasDocumentation: Boolean(r.documentation && r.documentation.trim().length > 0),
                       ...(hasAnyScripts(r.scripts) ? { hasScripts: true } : {}),
                       myAccess: colLevel,
+                      createdAt: toIsoDateString(r.createdAt),
+                      updatedAt: toIsoDateString(r.updatedAt),
                   }))
                 : [];
 
@@ -1053,6 +1075,8 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
                         ...requestNodes.map((n) => n.myAccess),
                     ]),
                 isContainer: colLevel === null,
+                createdAt: toIsoDateString(col.createdAt),
+                updatedAt: toIsoDateString(col.updatedAt),
                 folders: folderNodes,
                 requests: requestNodes,
             });

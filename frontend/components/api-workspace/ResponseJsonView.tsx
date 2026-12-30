@@ -296,6 +296,71 @@ function highlightJsonLine(line: string, keyPrefix: string, palette: CodeSurface
     return nodes.length > 0 ? nodes : '\u00a0';
 }
 
+type PrettyJsonRow =
+    | { kind: 'open'; path: string; depth: number; keyName?: string; bracket: '{' | '['; count: number; collapsed: boolean; comma: boolean }
+    | { kind: 'close'; depth: number; bracket: '}' | ']'; comma: boolean }
+    | { kind: 'leaf'; depth: number; keyName?: string; value: unknown; comma: boolean }
+    | { kind: 'empty'; depth: number; keyName?: string; text: '{}' | '[]'; comma: boolean };
+
+const MAX_TREE_ROWS = 5000;
+
+/**
+ * Flattens parsed JSON into display rows for the collapsible Pretty view.
+ * Returns every container path (for Expand/Collapse all), or null when the
+ * row cap is exceeded so the caller can fall back to plain line rendering.
+ */
+function buildPrettyJsonRows(
+    root: unknown,
+    collapsedPaths: Set<string>,
+): { rows: PrettyJsonRow[]; containers: string[] } | null {
+    const rows: PrettyJsonRow[] = [];
+    const containers: string[] = [];
+    let overflow = false;
+
+    const walk = (node: unknown, path: string, depth: number, keyName: string | undefined, comma: boolean) => {
+        if (overflow) return;
+        if (rows.length > MAX_TREE_ROWS) {
+            overflow = true;
+            return;
+        }
+        if (node === null || typeof node !== 'object') {
+            rows.push({ kind: 'leaf', depth, keyName, value: node, comma });
+            return;
+        }
+        const isArr = Array.isArray(node);
+        const entries: Array<{ child: unknown; childPath: string; keyName?: string }> = isArr
+            ? (node as unknown[]).map((child, i) => ({ child, childPath: `${path}[${i}]` }))
+            : Object.entries(node as Record<string, unknown>).map(([k, child]) => ({
+                  child,
+                  childPath: path ? `${path}.${k}` : k,
+                  keyName: k,
+              }));
+        if (entries.length === 0) {
+            rows.push({ kind: 'empty', depth, keyName, text: isArr ? '[]' : '{}', comma });
+            return;
+        }
+        containers.push(path);
+        const collapsed = collapsedPaths.has(path);
+        rows.push({
+            kind: 'open',
+            path,
+            depth,
+            keyName,
+            bracket: isArr ? '[' : '{',
+            count: entries.length,
+            collapsed,
+            comma,
+        });
+        if (collapsed) return;
+        entries.forEach((e, i) => walk(e.child, e.childPath, depth + 1, e.keyName, i < entries.length - 1));
+        if (overflow) return;
+        rows.push({ kind: 'close', depth, bracket: isArr ? ']' : '}', comma });
+    };
+
+    walk(root, '', 0, undefined, false);
+    return overflow ? null : { rows, containers };
+}
+
 export const PrettyJsonCode = React.memo(function PrettyJsonCode({
     text,
     isJson,
@@ -309,15 +374,43 @@ export const PrettyJsonCode = React.memo(function PrettyJsonCode({
 }) {
     const palette = useMemo(() => getCodeSurfacePalette(surfaceBg), [surfaceBg]);
     const [expandAllRows, setExpandAllRows] = useState(false);
+    const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(() => new Set());
 
     useEffect(() => {
         setExpandAllRows(false);
+        setCollapsedPaths(new Set());
     }, [text]);
 
     const lines = useMemo(() => {
         if (!text) return ['(empty response body)'];
         return text.split('\n');
     }, [text]);
+
+    // Collapsible Postman-style Pretty tree. Filtered text from ResponsePanel
+    // (individual matching lines) normally fails to parse and falls back to
+    // plain line rendering below, so search behaviour is unchanged.
+    const parsedJson = useMemo(() => {
+        if (!isJson || !text || text.length > 500_000 || lines.length > MAX_EAGER_LINE_ROWS) return undefined;
+        try {
+            return JSON.parse(text) as unknown;
+        } catch {
+            return undefined;
+        }
+    }, [text, isJson, lines.length]);
+
+    const treeData = useMemo(
+        () => (parsedJson === undefined ? null : buildPrettyJsonRows(parsedJson, collapsedPaths)),
+        [parsedJson, collapsedPaths],
+    );
+
+    const toggleTreePath = useCallback((path: string) => {
+        setCollapsedPaths((prev) => {
+            const next = new Set(prev);
+            if (next.has(path)) next.delete(path);
+            else next.add(path);
+            return next;
+        });
+    }, []);
 
     const enableHighlight = isJson && text.length <= MAX_HIGHLIGHT_CHARS && lines.length <= MAX_HIGHLIGHT_LINES;
     const isVeryLarge = !expandAllRows && lines.length > MAX_EAGER_LINE_ROWS;
@@ -355,6 +448,146 @@ export const PrettyJsonCode = React.memo(function PrettyJsonCode({
                 >
                     {text}
                 </pre>
+            </div>
+        );
+    }
+
+    if (treeData) {
+        const { rows, containers } = treeData;
+        return (
+            <div
+                data-surface={palette.isDark ? 'dark' : 'light'}
+                className="api-code-surface max-h-[460px] overflow-auto rounded-lg border font-mono text-xs leading-relaxed"
+                style={{ color: palette.text, backgroundColor: palette.bg, borderColor: palette.border }}
+            >
+                {containers.length > 0 && (
+                    <div
+                        className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
+                        style={{ backgroundColor: palette.bg, borderColor: palette.border, color: palette.colon }}
+                    >
+                        <span>{rows.length.toLocaleString()} lines</span>
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setCollapsedPaths(new Set())}
+                                className="font-sans font-medium hover:underline"
+                                style={{ color: palette.key }}
+                            >
+                                Expand all
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setCollapsedPaths(new Set(containers))}
+                                className="font-sans font-medium hover:underline"
+                                style={{ color: palette.key }}
+                            >
+                                Collapse all
+                            </button>
+                        </div>
+                    </div>
+                )}
+                <div className={`${wrapLines ? 'w-full' : 'min-w-max'} py-3`}>
+                    {rows.map((row, idx) => {
+                        const keyName = row.kind !== 'close' ? row.keyName : undefined;
+                        const keyPart =
+                            keyName !== undefined ? (
+                                <>
+                                    <span style={{ color: palette.key }}>{JSON.stringify(keyName)}</span>
+                                    <span style={{ color: palette.colon }}>: </span>
+                                </>
+                            ) : null;
+                        let content: React.ReactNode;
+                        if (row.kind === 'open') {
+                            const closing = row.bracket === '{' ? '}' : ']';
+                            content = (
+                                <span className="inline-flex items-start gap-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleTreePath(row.path)}
+                                        aria-expanded={!row.collapsed}
+                                        aria-label={`${row.collapsed ? 'Expand' : 'Collapse'} ${keyName ?? row.bracket}`}
+                                        className="mt-px shrink-0 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
+                                        style={{ color: palette.colon }}
+                                    >
+                                        {row.collapsed ? (
+                                            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                        ) : (
+                                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                        )}
+                                    </button>
+                                    <span className="min-w-0">
+                                        {keyPart}
+                                        <span style={{ color: palette.muted }}>{row.bracket}</span>
+                                        {row.collapsed && (
+                                            <>
+                                                <span style={{ color: palette.muted }}>...</span>
+                                                <span style={{ color: palette.muted }}>{closing}</span>
+                                                <span className="ml-1.5 text-[10px]" style={{ color: palette.gutter }}>
+                                                    {row.count} item{row.count === 1 ? '' : 's'}
+                                                </span>
+                                            </>
+                                        )}
+                                        {row.comma && <span style={{ color: palette.muted }}>,</span>}
+                                    </span>
+                                </span>
+                            );
+                        } else if (row.kind === 'close') {
+                            content = (
+                                <>
+                                    <span style={{ color: palette.muted }}>{row.bracket}</span>
+                                    {row.comma && <span style={{ color: palette.muted }}>,</span>}
+                                </>
+                            );
+                        } else if (row.kind === 'empty') {
+                            content = (
+                                <>
+                                    {keyPart}
+                                    <span style={{ color: palette.muted }}>{row.text}</span>
+                                    {row.comma && <span style={{ color: palette.muted }}>,</span>}
+                                </>
+                            );
+                        } else {
+                            const v = row.value;
+                            const display = v === null ? 'null' : typeof v === 'string' ? JSON.stringify(v) : String(v);
+                            const valColor =
+                                v === null
+                                    ? palette.nullColor
+                                    : typeof v === 'string'
+                                      ? palette.string
+                                      : typeof v === 'boolean'
+                                        ? palette.boolean
+                                        : palette.number;
+                            content = (
+                                <>
+                                    {keyPart}
+                                    <span style={{ color: valColor, fontStyle: v === null ? 'italic' : undefined }}>{display}</span>
+                                    {row.comma && <span style={{ color: palette.muted }}>,</span>}
+                                </>
+                            );
+                        }
+                        return (
+                            <div key={idx} className={`flex px-3 ${palette.rowHoverClass}`}>
+                                <span
+                                    aria-hidden="true"
+                                    className="select-none w-10 pr-3 text-right shrink-0"
+                                    style={{ color: palette.gutter }}
+                                >
+                                    {idx + 1}
+                                </span>
+                                <span
+                                    className={
+                                        wrapLines
+                                            ? 'flex-1 min-w-0 whitespace-pre-wrap break-all'
+                                            : 'flex-1 whitespace-pre'
+                                    }
+                                    style={{ color: palette.text, paddingLeft: row.depth * 16 }}
+                                >
+                                    {content}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
             </div>
         );
     }

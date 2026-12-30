@@ -72,6 +72,12 @@ import {
     type ApiScripts,
     type ApiWorkspaceCapabilities,
 } from '@/lib/api/api-workspace';
+import {
+    collectAllRequestIds,
+    readSeenRequests,
+    writeSeenRequests,
+    type SeenRequestsMap,
+} from '@/lib/api/api-workspace-badges';
 import { orchestrateApiExecution } from '@/lib/api/api-script-execution';
 import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
 import { ApiRequestTabsBar } from '@/components/api-workspace/ApiRequestTabsBar';
@@ -170,6 +176,31 @@ function ProjectApiWorkspaceContent() {
         loadRemoteSession,
         saveRemoteSession,
     });
+
+    // NEW/Updated badges: per-user seen map (localStorage). Opening a request
+    // marks it seen; edits after that re-surface the Updated dot.
+    const [seenRequests, setSeenRequests] = useState<SeenRequestsMap>({});
+
+    useEffect(() => {
+        if (projectId && actorKey) setSeenRequests(readSeenRequests(projectId, actorKey));
+    }, [projectId, actorKey]);
+
+    useEffect(() => {
+        if (selection?.kind !== 'request' || seenRequests[selection.id]) return;
+        const next = { ...seenRequests, [selection.id]: Date.now() };
+        setSeenRequests(next);
+        writeSeenRequests(projectId, actorKey, next);
+    }, [selection, seenRequests, projectId, actorKey]);
+
+    const handleMarkAllSeen = useCallback(() => {
+        const now = Date.now();
+        const next = { ...seenRequests };
+        for (const id of collectAllRequestIds(collections)) {
+            if (!next[id]) next[id] = now;
+        }
+        setSeenRequests(next);
+        writeSeenRequests(projectId, actorKey, next);
+    }, [seenRequests, collections, projectId, actorKey]);
     const [editorDirty, setEditorDirty] = useState(false);
 
     // Active detail state
@@ -679,23 +710,43 @@ function ProjectApiWorkspaceContent() {
         loadAll(true);
     };
 
-    const handleDeleteRequest = async () => {
-        if (selection?.kind !== 'request') return;
-        const deletedId = selection.id;
-        await apiWorkspaceApi.deleteRequest(deletedId);
-        clearLocalRequestDraft(projectId, actorKey, deletedId);
-        removeSelectionAndTabIfDeleted('request', deletedId);
-        setRequestDetail(null);
+    const deleteRequestById = async (requestId: string) => {
+        await apiWorkspaceApi.deleteRequest(requestId);
+        clearLocalRequestDraft(projectId, actorKey, requestId);
+        removeSelectionAndTabIfDeleted('request', requestId);
+        setRequestDetail((prev) => (prev?.id === requestId ? null : prev));
         toast.success('Request deleted');
         loadAll(true);
     };
 
-    const handleDuplicateRequest = async () => {
+    // Editor header delete: the editor already asked for confirmation.
+    const handleDeleteRequest = async () => {
         if (selection?.kind !== 'request') return;
-        const copy = await apiWorkspaceApi.duplicateRequest(selection.id);
+        await deleteRequestById(selection.id);
+    };
+
+    // Tree-row delete: no editor involved, so confirm here.
+    const handleDeleteRequestFromRow = async (requestId: string, name: string) => {
+        const ok = await confirm({
+            title: 'Delete request',
+            message: `Delete "${name}"? This cannot be undone.`,
+            confirmText: 'Delete',
+            type: 'danger',
+        });
+        if (!ok) return;
+        await deleteRequestById(requestId);
+    };
+
+    const handleDuplicateRequestById = async (requestId: string) => {
+        const copy = await apiWorkspaceApi.duplicateRequest(requestId);
         toast.success(`Duplicated as "${copy.name}"`);
         await loadAll(true);
         setSelection({ kind: 'request', id: copy.id }, { name: copy.name, method: copy.method });
+    };
+
+    const handleDuplicateRequest = async () => {
+        if (selection?.kind !== 'request') return;
+        await handleDuplicateRequestById(selection.id);
     };
 
     const handleCopyCurl = async () => {
@@ -711,14 +762,18 @@ function ProjectApiWorkspaceContent() {
 
     // Deep link only carries the request id — no env/secret values. Opening it
     // lands on this exact request, still gated by the recipient's own API access.
-    const handleCopyShareLink = async () => {
-        if (selection?.kind !== 'request') return;
+    const handleCopyShareLinkById = async (requestId: string) => {
         try {
-            await navigator.clipboard.writeText(`${window.location.origin}${pathname}?requestId=${selection.id}`);
+            await navigator.clipboard.writeText(`${window.location.origin}${pathname}?requestId=${requestId}`);
             toast.success('Shareable link copied');
         } catch (err) {
             toast.error(apiErrorMessage(err, 'Failed to copy shareable link'));
         }
+    };
+
+    const handleCopyShareLink = async () => {
+        if (selection?.kind !== 'request') return;
+        await handleCopyShareLinkById(selection.id);
     };
 
     const handleSaveExample = async (result: ApiExecutionResult) => {
@@ -1222,6 +1277,11 @@ function ProjectApiWorkspaceContent() {
                         onImportCurl={handleOpenCurlModal}
                         onExportPostman={handleExportPostman}
                         onShareNode={handleOpenShareModal}
+                        onDuplicateRequestNode={handleDuplicateRequestById}
+                        onDeleteRequestNode={handleDeleteRequestFromRow}
+                        onShareRequestLink={handleCopyShareLinkById}
+                        seenRequests={seenRequests}
+                        onMarkAllSeen={handleMarkAllSeen}
                     />
 
                     <div className="space-y-4 min-w-0">

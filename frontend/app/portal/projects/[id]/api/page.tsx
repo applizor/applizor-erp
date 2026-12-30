@@ -51,6 +51,12 @@ import {
     type ApiScripts,
     type ApiWorkspaceCapabilities,
 } from '@/lib/api/api-workspace';
+import {
+    collectAllRequestIds,
+    readSeenRequests,
+    writeSeenRequests,
+    type SeenRequestsMap,
+} from '@/lib/api/api-workspace-badges';
 import { portalApiWorkspace } from '@/lib/api/api-workspace-portal';
 import { orchestrateApiExecution } from '@/lib/api/api-script-execution';
 import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
@@ -149,18 +155,47 @@ function PortalProjectApiWorkspaceContent() {
         loadRemoteSession,
         saveRemoteSession,
     });
+
+    // NEW/Updated badges: per-user seen map (localStorage). Opening a request
+    // marks it seen; edits after that re-surface the Updated dot.
+    const [seenRequests, setSeenRequests] = useState<SeenRequestsMap>({});
+
+    useEffect(() => {
+        if (projectId && actorKey) setSeenRequests(readSeenRequests(projectId, actorKey));
+    }, [projectId, actorKey]);
+
+    useEffect(() => {
+        if (selection?.kind !== 'request' || seenRequests[selection.id]) return;
+        const next = { ...seenRequests, [selection.id]: Date.now() };
+        setSeenRequests(next);
+        writeSeenRequests(projectId, actorKey, next);
+    }, [selection, seenRequests, projectId, actorKey]);
+
+    const handleMarkAllSeen = useCallback(() => {
+        const now = Date.now();
+        const next = { ...seenRequests };
+        for (const id of collectAllRequestIds(collections)) {
+            if (!next[id]) next[id] = now;
+        }
+        setSeenRequests(next);
+        writeSeenRequests(projectId, actorKey, next);
+    }, [seenRequests, collections, projectId, actorKey]);
     const [editorDirty, setEditorDirty] = useState(false);
 
     // Deep link only carries the request id — no env/secret values. Opening it
     // lands on this exact request, still gated by the recipient's own API access.
-    const handleCopyShareLink = async () => {
-        if (selection?.kind !== 'request') return;
+    const handleCopyShareLinkById = async (requestId: string) => {
         try {
-            await navigator.clipboard.writeText(`${window.location.origin}${pathname}?requestId=${selection.id}`);
+            await navigator.clipboard.writeText(`${window.location.origin}${pathname}?requestId=${requestId}`);
             toast.success('Shareable link copied');
         } catch (err) {
             toast.error(apiErrorMessage(err, 'Failed to copy shareable link'));
         }
+    };
+
+    const handleCopyShareLink = async () => {
+        if (selection?.kind !== 'request') return;
+        await handleCopyShareLinkById(selection.id);
     };
 
     const [requestDetail, setRequestDetail] = useState<ApiRequestDetail | null>(null);
@@ -618,15 +653,42 @@ function PortalProjectApiWorkspaceContent() {
         [selection, projectId, upsertTabMeta, loadAll, toast],
     );
 
+    const deletePortalRequestById = useCallback(
+        async (requestId: string) => {
+            await portalApiWorkspace.deleteRequest(projectId, requestId);
+            clearLocalRequestDraft(projectId, actorKey, requestId);
+            removeSelectionAndTabIfDeleted('request', requestId);
+            setRequestDetail((prev) => (prev?.id === requestId ? null : prev));
+            toast.success('Request deleted');
+            loadAll(true);
+        },
+        [projectId, actorKey, removeSelectionAndTabIfDeleted, loadAll, toast],
+    );
+
+    // Editor header delete: the editor already asked for confirmation.
     const handleDeletePortalRequest = useCallback(async () => {
         if (selection?.kind !== 'request') return;
-        await portalApiWorkspace.deleteRequest(projectId, selection.id);
-        clearLocalRequestDraft(projectId, actorKey, selection.id);
-        removeSelectionAndTabIfDeleted('request', selection.id);
-        setRequestDetail(null);
-        toast.success('Request deleted');
-        loadAll(true);
-    }, [selection, projectId, actorKey, removeSelectionAndTabIfDeleted, loadAll, toast]);
+        await deletePortalRequestById(selection.id);
+    }, [selection, deletePortalRequestById]);
+
+    // Tree-row delete: no editor involved, so confirm here.
+    const handleDeletePortalRequestFromRow = async (requestId: string, name: string) => {
+        const ok = await confirm({
+            title: 'Delete request',
+            message: `Delete "${name}"? This cannot be undone.`,
+            confirmText: 'Delete',
+            type: 'danger',
+        });
+        if (!ok) return;
+        await deletePortalRequestById(requestId);
+    };
+
+    const handleDuplicatePortalRequestById = async (requestId: string) => {
+        const copy = await portalApiWorkspace.duplicateRequest(projectId, requestId);
+        toast.success(`Duplicated as "${copy.name}"`);
+        await loadAll(true);
+        setSelection({ kind: 'request', id: copy.id }, { name: copy.name, method: copy.method });
+    };
 
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
@@ -749,6 +811,11 @@ function PortalProjectApiWorkspaceContent() {
                         onSelectFolder={handleSelectFolder}
                         onSelectRequest={handleSelectRequest}
                         onSelectDoc={handleSelectDoc}
+                        onDuplicateRequestNode={handleDuplicatePortalRequestById}
+                        onDeleteRequestNode={handleDeletePortalRequestFromRow}
+                        onShareRequestLink={handleCopyShareLinkById}
+                        seenRequests={seenRequests}
+                        onMarkAllSeen={handleMarkAllSeen}
                         onNewCollection={handleOpenNewCollectionModal}
                         onNewFolder={handleOpenNewFolderModal}
                         onNewRequest={handleOpenNewRequestModal}
