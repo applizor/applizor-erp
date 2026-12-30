@@ -3,9 +3,12 @@
 /**
  * Syntax-highlighted JSON renderer + Interactive Collapsible JSON Tree
  * with 1-click "Copy value" and "Save field to Environment Variable" extraction.
+ *
+ * Default surface is clean White (`#ffffff`) with adaptive light/dark syntax contrast
+ * so users can pick presets (White, Soft Slate, Warm Paper, Dark, Obsidian) or any custom color.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Variable } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 
@@ -14,6 +17,139 @@ export interface FlattenedJsonField {
     keyName: string;
     value: string;
     rawType: string;
+}
+
+export const DEFAULT_RESPONSE_BG = '#ffffff';
+const RESPONSE_BG_STORAGE_KEY = 'api_response_surface_bg:v1';
+const RESPONSE_BG_EVENT = 'api-response-surface-bg-updated';
+
+export const RESPONSE_BG_PRESETS: Array<{ label: string; hex: string }> = [
+    { label: 'White (Default)', hex: '#ffffff' },
+    { label: 'Soft Slate', hex: '#f8fafc' },
+    { label: 'Warm Paper', hex: '#fefce8' },
+    { label: 'Sky Tint', hex: '#f0f9ff' },
+    { label: 'Dark Navy', hex: '#0b1120' },
+    { label: 'Charcoal', hex: '#18181b' },
+];
+
+export function isValidHexColor(hex: string): boolean {
+    return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(hex.trim());
+}
+
+function expandHex(hex: string): string {
+    const clean = hex.trim().slice(1);
+    if (clean.length === 3) {
+        return `#${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`.toLowerCase();
+    }
+    return `#${clean}`.toLowerCase();
+}
+
+export function isHexColorDark(hex: string): boolean {
+    if (!isValidHexColor(hex)) return false;
+    const full = expandHex(hex);
+    const r = parseInt(full.slice(1, 3), 16);
+    const g = parseInt(full.slice(3, 5), 16);
+    const b = parseInt(full.slice(5, 7), 16);
+    const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+    return luminance < 140;
+}
+
+export interface CodeSurfacePalette {
+    bg: string;
+    isDark: boolean;
+    border: string;
+    text: string;
+    muted: string;
+    gutter: string;
+    key: string;
+    colon: string;
+    string: string;
+    boolean: string;
+    number: string;
+    nullColor: string;
+    rowHoverClass: string;
+    treeBorderClass: string;
+    logInfo: string;
+    logWarn: string;
+    logError: string;
+}
+
+export function getCodeSurfacePalette(bgColor?: string): CodeSurfacePalette {
+    const bg = bgColor && isValidHexColor(bgColor) ? expandHex(bgColor) : DEFAULT_RESPONSE_BG;
+    const isDark = isHexColorDark(bg);
+    if (isDark) {
+        return {
+            bg,
+            isDark: true,
+            border: '#1e293b',
+            text: '#f1f5f9',
+            muted: '#cbd5e1',
+            gutter: '#64748b',
+            key: '#7dd3fc',
+            colon: '#94a3b8',
+            string: '#86efac',
+            boolean: '#c4b5fd',
+            number: '#fcd34d',
+            nullColor: '#94a3b8',
+            rowHoverClass: 'hover:bg-white/[0.05]',
+            treeBorderClass: 'border-slate-700/80',
+            logInfo: '#7dd3fc',
+            logWarn: '#fcd34d',
+            logError: '#fda4af',
+        };
+    }
+    return {
+        bg,
+        isDark: false,
+        border: '#e2e8f0',
+        text: '#0f172a',
+        muted: '#334155',
+        gutter: '#94a3b8',
+        key: '#0369a1',
+        colon: '#64748b',
+        string: '#15803d',
+        boolean: '#6d28d9',
+        number: '#b45309',
+        nullColor: '#64748b',
+        rowHoverClass: 'hover:bg-slate-900/[0.04]',
+        treeBorderClass: 'border-slate-200',
+        logInfo: '#0369a1',
+        logWarn: '#b45309',
+        logError: '#be123c',
+    };
+}
+
+export function useResponseSurfaceBg(): [string, (nextHex: string) => void] {
+    const [bg, setBgState] = useState<string>(DEFAULT_RESPONSE_BG);
+
+    useEffect(() => {
+        const readStored = () => {
+            try {
+                const raw = localStorage.getItem(RESPONSE_BG_STORAGE_KEY);
+                if (raw && isValidHexColor(raw)) {
+                    setBgState(expandHex(raw));
+                }
+            } catch {
+                // ignore storage errors
+            }
+        };
+        readStored();
+        window.addEventListener(RESPONSE_BG_EVENT, readStored);
+        return () => window.removeEventListener(RESPONSE_BG_EVENT, readStored);
+    }, []);
+
+    const setBg = useCallback((nextHex: string) => {
+        const normalized = isValidHexColor(nextHex) ? expandHex(nextHex) : DEFAULT_RESPONSE_BG;
+        setBgState(normalized);
+        try {
+            localStorage.setItem(RESPONSE_BG_STORAGE_KEY, normalized);
+            window.dispatchEvent(new Event(RESPONSE_BG_EVENT));
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
+
+    return [bg, setBg];
 }
 
 const MAX_FLATTEN_FIELDS = 150;
@@ -90,7 +226,7 @@ export function buildAutoExtractScript(
 const JSON_TOKEN_REGEX =
     /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?/g;
 
-function highlightJsonLine(line: string, keyPrefix: string): React.ReactNode {
+function highlightJsonLine(line: string, keyPrefix: string, palette: CodeSurfacePalette): React.ReactNode {
     const nodes: React.ReactNode[] = [];
     let lastIdx = 0;
     let part = 0;
@@ -100,7 +236,7 @@ function highlightJsonLine(line: string, keyPrefix: string): React.ReactNode {
     while ((match = JSON_TOKEN_REGEX.exec(line)) !== null) {
         if (match.index > lastIdx) {
             nodes.push(
-                <span key={`${keyPrefix}-p-${part++}`} style={{ color: '#cbd5e1' }}>
+                <span key={`${keyPrefix}-p-${part++}`} style={{ color: palette.muted }}>
                     {line.slice(lastIdx, match.index)}
                 </span>
             );
@@ -111,36 +247,36 @@ function highlightJsonLine(line: string, keyPrefix: string): React.ReactNode {
         const kw = match[3];
         if (strToken && colon) {
             nodes.push(
-                <span key={`${keyPrefix}-k-${part++}`} style={{ color: '#7dd3fc' }}>
+                <span key={`${keyPrefix}-k-${part++}`} style={{ color: palette.key }}>
                     {strToken}
                 </span>
             );
             nodes.push(
-                <span key={`${keyPrefix}-c-${part++}`} style={{ color: '#94a3b8' }}>
+                <span key={`${keyPrefix}-c-${part++}`} style={{ color: palette.colon }}>
                     {colon}
                 </span>
             );
         } else if (strToken) {
             nodes.push(
-                <span key={`${keyPrefix}-s-${part++}`} style={{ color: '#86efac' }}>
+                <span key={`${keyPrefix}-s-${part++}`} style={{ color: palette.string }}>
                     {strToken}
                 </span>
             );
         } else if (kw === 'null') {
             nodes.push(
-                <span key={`${keyPrefix}-n-${part++}`} style={{ color: '#94a3b8', fontStyle: 'italic' }}>
+                <span key={`${keyPrefix}-n-${part++}`} style={{ color: palette.nullColor, fontStyle: 'italic' }}>
                     {kw}
                 </span>
             );
         } else if (kw) {
             nodes.push(
-                <span key={`${keyPrefix}-b-${part++}`} style={{ color: '#c4b5fd' }}>
+                <span key={`${keyPrefix}-b-${part++}`} style={{ color: palette.boolean }}>
                     {kw}
                 </span>
             );
         } else {
             nodes.push(
-                <span key={`${keyPrefix}-num-${part++}`} style={{ color: '#fcd34d' }}>
+                <span key={`${keyPrefix}-num-${part++}`} style={{ color: palette.number }}>
                     {full}
                 </span>
             );
@@ -150,7 +286,7 @@ function highlightJsonLine(line: string, keyPrefix: string): React.ReactNode {
 
     if (lastIdx < line.length) {
         nodes.push(
-            <span key={`${keyPrefix}-t-${part++}`} style={{ color: '#cbd5e1' }}>
+            <span key={`${keyPrefix}-t-${part++}`} style={{ color: palette.muted }}>
                 {line.slice(lastIdx)}
             </span>
         );
@@ -162,11 +298,14 @@ export function PrettyJsonCode({
     text,
     isJson,
     wrapLines = true,
+    surfaceBg = DEFAULT_RESPONSE_BG,
 }: {
     text: string;
     isJson: boolean;
     wrapLines?: boolean;
+    surfaceBg?: string;
 }) {
+    const palette = useMemo(() => getCodeSurfacePalette(surfaceBg), [surfaceBg]);
     const lines = useMemo(() => {
         if (!text) return ['(empty response body)'];
         return text.split('\n');
@@ -176,16 +315,17 @@ export function PrettyJsonCode({
 
     return (
         <div
-            className="api-code-surface max-h-[460px] overflow-auto rounded-lg border border-slate-800 bg-[#0b1120] py-3 font-mono text-xs leading-relaxed"
-            style={{ color: '#f1f5f9', backgroundColor: '#0b1120' }}
+            data-surface={palette.isDark ? 'dark' : 'light'}
+            className="api-code-surface max-h-[460px] overflow-auto rounded-lg border py-3 font-mono text-xs leading-relaxed"
+            style={{ color: palette.text, backgroundColor: palette.bg, borderColor: palette.border }}
         >
             <div className={wrapLines ? 'w-full' : 'min-w-max'}>
                 {lines.map((line, idx) => (
-                    <div key={idx} className="flex px-3 hover:bg-white/[0.04]">
+                    <div key={idx} className={`flex px-3 ${palette.rowHoverClass}`}>
                         <span
                             aria-hidden="true"
                             className="select-none w-10 pr-3 text-right shrink-0"
-                            style={{ color: '#64748b' }}
+                            style={{ color: palette.gutter }}
                         >
                             {idx + 1}
                         </span>
@@ -195,9 +335,9 @@ export function PrettyJsonCode({
                                     ? 'flex-1 min-w-0 whitespace-pre-wrap break-all'
                                     : 'flex-1 whitespace-pre'
                             }
-                            style={{ color: '#f1f5f9' }}
+                            style={{ color: palette.text }}
                         >
-                            {enableHighlight ? highlightJsonLine(line, String(idx)) : line || '\u00a0'}
+                            {enableHighlight ? highlightJsonLine(line, String(idx), palette) : line || '\u00a0'}
                         </span>
                     </div>
                 ))}
@@ -211,12 +351,14 @@ function JsonTreeNode({
     value,
     path,
     depth,
+    palette,
     onPickEnvField,
 }: {
     name: string;
     value: unknown;
     path: string;
     depth: number;
+    palette: CodeSurfacePalette;
     onPickEnvField?: (field: { path: string; keyName: string; value: string }) => void;
 }) {
     const toast = useToast();
@@ -242,21 +384,21 @@ function JsonTreeNode({
                   : String(value);
         const valColor =
             value === null
-                ? '#94a3b8'
+                ? palette.nullColor
                 : typeof value === 'string'
-                  ? '#86efac'
+                  ? palette.string
                   : typeof value === 'boolean'
-                    ? '#c4b5fd'
-                    : '#fcd34d';
+                    ? palette.boolean
+                    : palette.number;
         const scalarString = value === null || value === undefined ? '' : String(value);
 
         return (
-            <div className="group flex items-start justify-between gap-2 rounded px-2 py-1 hover:bg-white/[0.06]">
+            <div className={`group flex items-start justify-between gap-2 rounded px-2 py-1 ${palette.rowHoverClass}`}>
                 <div className="min-w-0 flex-1 font-mono text-xs break-all">
                     {name && (
                         <>
-                            <span style={{ color: '#7dd3fc' }}>{JSON.stringify(name)}</span>
-                            <span style={{ color: '#94a3b8' }}>: </span>
+                            <span style={{ color: palette.key }}>{JSON.stringify(name)}</span>
+                            <span style={{ color: palette.colon }}>: </span>
                         </>
                     )}
                     <span style={{ color: valColor }}>{displayVal}</span>
@@ -267,8 +409,8 @@ function JsonTreeNode({
                             type="button"
                             onClick={() => handleCopy(scalarString)}
                             title="Copy value"
-                            className="rounded px-1.5 py-0.5 text-[10px] hover:bg-white/10"
-                            style={{ color: '#cbd5e1' }}
+                            className={`rounded px-1.5 py-0.5 text-[10px] ${palette.isDark ? 'hover:bg-white/10' : 'hover:bg-slate-200/70'}`}
+                            style={{ color: palette.muted }}
                         >
                             <Copy className="h-3 w-3" aria-hidden="true" />
                         </button>
@@ -283,8 +425,12 @@ function JsonTreeNode({
                                     })
                                 }
                                 title="Save value to Environment variable"
-                                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-sans text-[10px] font-medium hover:bg-emerald-500/25"
-                                style={{ color: '#6ee7b7' }}
+                                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-sans text-[10px] font-medium"
+                                style={{
+                                    color: palette.isDark ? '#6ee7b7' : '#047857',
+                                    backgroundColor: palette.isDark ? 'rgba(16, 185, 129, 0.15)' : '#ecfdf5',
+                                    borderColor: palette.isDark ? 'rgba(16, 185, 129, 0.4)' : '#a7f3d0',
+                                }}
                             >
                                 <Variable className="h-2.5 w-2.5" aria-hidden="true" />
                                 Set Env
@@ -306,25 +452,25 @@ function JsonTreeNode({
             <button
                 type="button"
                 onClick={() => setOpen((o) => !o)}
-                className="flex w-full items-center gap-1 rounded px-1.5 py-1 text-left font-mono text-xs hover:bg-white/[0.06]"
+                className={`flex w-full items-center gap-1 rounded px-1.5 py-1 text-left font-mono text-xs ${palette.rowHoverClass}`}
             >
                 {open ? (
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0" style={{ color: '#94a3b8' }} />
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0" style={{ color: palette.colon }} />
                 ) : (
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: '#94a3b8' }} />
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: palette.colon }} />
                 )}
                 {name && (
                     <>
-                        <span style={{ color: '#7dd3fc' }}>{JSON.stringify(name)}</span>
-                        <span style={{ color: '#94a3b8' }}>: </span>
+                        <span style={{ color: palette.key }}>{JSON.stringify(name)}</span>
+                        <span style={{ color: palette.colon }}>: </span>
                     </>
                 )}
-                <span style={{ color: '#94a3b8' }}>{summary}</span>
+                <span style={{ color: palette.colon }}>{summary}</span>
             </button>
             {open && (
-                <div className="ml-4 border-l border-slate-700/80 pl-2">
+                <div className={`ml-4 border-l pl-2 ${palette.treeBorderClass}`}>
                     {entries.length === 0 ? (
-                        <div className="px-2 py-0.5 font-mono text-xs" style={{ color: '#64748b' }}>
+                        <div className="px-2 py-0.5 font-mono text-xs" style={{ color: palette.gutter }}>
                             {isArr ? '[]' : '{}'}
                         </div>
                     ) : (
@@ -337,6 +483,7 @@ function JsonTreeNode({
                                     value={v}
                                     path={childPath}
                                     depth={depth + 1}
+                                    palette={palette}
                                     onPickEnvField={onPickEnvField}
                                 />
                             );
@@ -350,17 +497,21 @@ function JsonTreeNode({
 
 export function InteractiveJsonTree({
     data,
+    surfaceBg = DEFAULT_RESPONSE_BG,
     onPickEnvField,
 }: {
     data: unknown;
+    surfaceBg?: string;
     onPickEnvField?: (field: { path: string; keyName: string; value: string }) => void;
 }) {
+    const palette = useMemo(() => getCodeSurfacePalette(surfaceBg), [surfaceBg]);
     return (
         <div
-            className="api-code-surface max-h-[460px] overflow-auto rounded-lg border border-slate-800 bg-[#0b1120] p-3"
-            style={{ color: '#f1f5f9', backgroundColor: '#0b1120' }}
+            data-surface={palette.isDark ? 'dark' : 'light'}
+            className="api-code-surface max-h-[460px] overflow-auto rounded-lg border p-3"
+            style={{ color: palette.text, backgroundColor: palette.bg, borderColor: palette.border }}
         >
-            <JsonTreeNode name="" value={data} path="" depth={0} onPickEnvField={onPickEnvField} />
+            <JsonTreeNode name="" value={data} path="" depth={0} palette={palette} onPickEnvField={onPickEnvField} />
         </div>
     );
 }

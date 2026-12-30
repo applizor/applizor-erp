@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { Code2, Eraser, Info, Save, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import type { ApiInheritedScriptNode, ApiScripts } from '@/lib/api/api-workspace';
+import { getCodeSurfacePalette, useResponseSurfaceBg } from './ResponseJsonView';
 
 type ScriptPhase = 'preRequest' | 'postResponse';
 
@@ -102,6 +103,8 @@ export function ScriptsEditorPanel({
         !value?.postResponse && value?.preRequest ? 'preRequest' : 'postResponse'
     );
     const [showSnippets, setShowSnippets] = useState(true);
+    const [surfaceBg] = useResponseSurfaceBg();
+    const surfacePalette = getCodeSurfacePalette(surfaceBg);
 
     const hasPre = Boolean(value?.preRequest?.trim());
     const hasPost = Boolean(value?.postResponse?.trim());
@@ -240,8 +243,12 @@ export function ScriptsEditorPanel({
                                 ? '// Runs before the HTTP request is sent\npm.request.headers.upsert({ key: "X-Timestamp", value: String(Date.now()) });'
                                 : '// Runs automatically after response arrives (e.g. save token to Env)\nconst response = pm.response.json();\npm.environment.set("token", "Bearer " + response.token);'
                         }
-                        style={{ backgroundColor: '#0b1120', color: '#f1f5f9' }}
-                        className="api-code-surface w-full min-h-[210px] rounded-lg border border-slate-800 bg-[#0b1120] p-3.5 font-mono text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-600"
+                        style={{
+                            backgroundColor: surfacePalette.bg,
+                            color: surfacePalette.text,
+                            borderColor: surfacePalette.border,
+                        }}
+                        className="api-code-surface w-full min-h-[210px] rounded-lg border p-3.5 font-mono text-xs leading-relaxed placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-400/50"
                     />
                     <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
                         <span>

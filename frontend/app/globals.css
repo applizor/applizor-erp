@@ -1723,17 +1723,13 @@
   color: #e2e8f0;
 }
 
-[data-theme] :is(.glass-card, .glass-panel, .glass-surface, .glass-overlay, .ent-card, .portal-page) :is(.api-code-surface, pre.bg-slate-900, pre.bg-slate-950) {
+[data-theme] :is(.glass-card, .glass-panel, .glass-surface, .glass-overlay, .ent-card, .portal-page) :is(pre.bg-slate-900, pre.bg-slate-950) {
   background: #0b1120;
   color: #f1f5f9;
 }
 
-[data-theme] :is(.glass-card, .glass-panel, .glass-surface, .glass-overlay, .ent-card, .portal-page) :is(.api-code-surface, pre.bg-slate-900, pre.bg-slate-950) :is(.text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-slate-500) {
+[data-theme] :is(.glass-card, .glass-panel, .glass-surface, .glass-overlay, .ent-card, .portal-page) :is(pre.bg-slate-900, pre.bg-slate-950) :is(.text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-slate-500) {
   color: #e2e8f0;
-}
-
-[data-theme="liquid-glass-dark"] .api-code-surface {
-  background: #070b14;
 }
 
 [data-theme="liquid-glass"] .glass-table thead.bg-slate-900 th {

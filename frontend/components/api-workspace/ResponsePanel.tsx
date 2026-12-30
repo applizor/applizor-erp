@@ -21,6 +21,7 @@ import {
     FlaskConical,
     Globe,
     Laptop,
+    Palette,
     Plus,
     Search,
     Server,
@@ -48,10 +49,14 @@ import {
 } from '@/lib/api/api-workspace';
 import {
     buildAutoExtractScript,
+    DEFAULT_RESPONSE_BG,
     flattenJsonFields,
+    getCodeSurfacePalette,
     getJsonValueAtPath,
     InteractiveJsonTree,
     PrettyJsonCode,
+    RESPONSE_BG_PRESETS,
+    useResponseSurfaceBg,
 } from './ResponseJsonView';
 
 export interface EnvExtractMappingRow {
@@ -158,6 +163,9 @@ export function ResponsePanel({
     const [wrapLines, setWrapLines] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [copied, setCopied] = useState(false);
+    const [surfaceBg, setSurfaceBg] = useResponseSurfaceBg();
+    const [bgPickerOpen, setBgPickerOpen] = useState(false);
+    const surfacePalette = useMemo(() => getCodeSurfacePalette(surfaceBg), [surfaceBg]);
 
     // Save-to-Env modal state
     const [extractOpen, setExtractOpen] = useState(false);
@@ -607,50 +615,129 @@ export function ResponsePanel({
                             ))}
                         </div>
 
-                        {tab === 'body' && !result.isBinary && (
+                        {((tab === 'body' && !result.isBinary) || tab === 'console') && (
                             <div className="flex flex-wrap items-center gap-2">
+                                {tab === 'body' && (
+                                    <>
+                                        <div className="relative">
+                                            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                                            <input
+                                                type="search"
+                                                value={searchQuery}
+                                                onChange={(e) => setSearchQuery(e.target.value)}
+                                                placeholder="Filter lines..."
+                                                aria-label="Filter response lines"
+                                                className="ent-input h-8 pl-7 text-xs w-36"
+                                            />
+                                        </div>
+                                        {bodyMode !== 'tree' && bodyMode !== 'preview' && (
+                                            <Button
+                                                type="button"
+                                                variant={wrapLines ? 'secondary' : 'outline'}
+                                                size="sm"
+                                                onClick={() => setWrapLines((w) => !w)}
+                                                title="Toggle line wrap"
+                                                aria-label="Toggle line wrap"
+                                            >
+                                                <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
+                                            </Button>
+                                        )}
+                                    </>
+                                )}
                                 <div className="relative">
-                                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                                    <input
-                                        type="search"
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        placeholder="Filter lines..."
-                                        aria-label="Filter response lines"
-                                        className="ent-input h-8 pl-7 text-xs w-36"
-                                    />
-                                </div>
-                                {bodyMode !== 'tree' && bodyMode !== 'preview' && (
                                     <Button
                                         type="button"
-                                        variant={wrapLines ? 'secondary' : 'outline'}
+                                        variant="outline"
                                         size="sm"
-                                        onClick={() => setWrapLines((w) => !w)}
-                                        title="Toggle line wrap"
-                                        aria-label="Toggle line wrap"
+                                        onClick={() => setBgPickerOpen((o) => !o)}
+                                        title="Change response background color"
+                                        aria-label="Change response background color"
+                                        className="gap-1.5"
                                     >
-                                        <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span
+                                            className="h-3 w-3 rounded-full border border-slate-300 shrink-0"
+                                            style={{ backgroundColor: surfaceBg }}
+                                            aria-hidden="true"
+                                        />
+                                        <Palette className="h-3.5 w-3.5" aria-hidden="true" />
                                     </Button>
-                                )}
-                                <div className="inline-flex rounded-lg border border-slate-900/[0.08] bg-slate-100/80 p-0.5 text-xs">
-                                    {([
-                                        ['pretty', 'Pretty'],
-                                        ...(formatted.isJson ? [['tree', 'Tree & Map']] : []),
-                                        ['raw', 'Raw'],
-                                        ...(isHtml ? [['preview', 'Preview']] : []),
-                                    ] as Array<['pretty' | 'tree' | 'raw' | 'preview', string]>).map(([m, label]) => (
-                                        <button
-                                            key={m}
-                                            type="button"
-                                            onClick={() => setBodyMode(m)}
-                                            className={`px-2.5 py-1 rounded-md transition-colors ${
-                                                bodyMode === m ? 'bg-[#111827] text-white font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
+                                    {bgPickerOpen && (
+                                        <>
+                                            <div className="fixed inset-0 z-30" onClick={() => setBgPickerOpen(false)} />
+                                            <div className="absolute right-0 top-9 z-40 w-56 rounded-xl border border-slate-200 bg-white p-3 shadow-lg text-xs space-y-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="font-semibold text-slate-800">Viewer Background</span>
+                                                    {surfaceBg !== DEFAULT_RESPONSE_BG && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSurfaceBg(DEFAULT_RESPONSE_BG)}
+                                                            className="text-[11px] text-primary-600 hover:underline font-medium"
+                                                        >
+                                                            Reset White
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {RESPONSE_BG_PRESETS.map((preset) => {
+                                                        const active = surfaceBg.toLowerCase() === preset.hex.toLowerCase();
+                                                        return (
+                                                            <button
+                                                                key={preset.hex}
+                                                                type="button"
+                                                                onClick={() => setSurfaceBg(preset.hex)}
+                                                                title={preset.label}
+                                                                aria-label={preset.label}
+                                                                className={`h-6 w-6 rounded-full border transition-transform ${
+                                                                    active
+                                                                        ? 'ring-2 ring-[#111827] ring-offset-1 scale-105 border-slate-400'
+                                                                        : 'border-slate-300 hover:scale-105'
+                                                                }`}
+                                                                style={{ backgroundColor: preset.hex }}
+                                                            />
+                                                        );
+                                                    })}
+                                                    <label
+                                                        title="Pick custom color"
+                                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 cursor-pointer hover:bg-slate-50 text-[11px] text-slate-600"
+                                                    >
+                                                        <input
+                                                            type="color"
+                                                            value={surfaceBg}
+                                                            onChange={(e) => setSurfaceBg(e.target.value)}
+                                                            aria-label="Custom response background color"
+                                                            className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                                                        />
+                                                        Custom
+                                                    </label>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500">
+                                                    Syntax contrast adapts automatically for light &amp; dark colors.
+                                                </p>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
+                                {tab === 'body' && (
+                                    <div className="inline-flex rounded-lg border border-slate-900/[0.08] bg-slate-100/80 p-0.5 text-xs">
+                                        {([
+                                            ['pretty', 'Pretty'],
+                                            ...(formatted.isJson ? [['tree', 'Tree & Map']] : []),
+                                            ['raw', 'Raw'],
+                                            ...(isHtml ? [['preview', 'Preview']] : []),
+                                        ] as Array<['pretty' | 'tree' | 'raw' | 'preview', string]>).map(([m, label]) => (
+                                            <button
+                                                key={m}
+                                                type="button"
+                                                onClick={() => setBodyMode(m)}
+                                                className={`px-2.5 py-1 rounded-md transition-colors ${
+                                                    bodyMode === m ? 'bg-[#111827] text-white font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -684,6 +771,7 @@ export function ResponsePanel({
                             ) : bodyMode === 'tree' && formatted.isJson && !filteredLines ? (
                                 <InteractiveJsonTree
                                     data={formatted.parsedJson}
+                                    surfaceBg={surfaceBg}
                                     onPickEnvField={(onSaveLocalVariables || onSaveEnvVariables) ? (f) => openExtractDialog(f) : undefined}
                                 />
                             ) : (
@@ -697,6 +785,7 @@ export function ResponsePanel({
                                         text={filteredLines ? filteredLines.join('\n') || '(no matching lines)' : displayBody}
                                         isJson={bodyMode === 'pretty' && formatted.isJson}
                                         wrapLines={wrapLines}
+                                        surfaceBg={surfaceBg}
                                     />
                                 </>
                             )}
@@ -829,29 +918,39 @@ export function ResponsePanel({
                                 </div>
                             ) : (
                                 <div
-                                    className="api-code-surface max-h-[360px] overflow-auto rounded-lg border border-slate-800 bg-[#0b1120] p-3 font-mono text-xs space-y-1.5"
-                                    style={{ backgroundColor: '#0b1120', color: '#f1f5f9' }}
+                                    data-surface={surfacePalette.isDark ? 'dark' : 'light'}
+                                    className="api-code-surface max-h-[360px] overflow-auto rounded-lg border p-3 font-mono text-xs space-y-1.5"
+                                    style={{
+                                        backgroundColor: surfacePalette.bg,
+                                        color: surfacePalette.text,
+                                        borderColor: surfacePalette.border,
+                                    }}
                                 >
                                     {scriptLogs.map((entry, idx) => (
-                                        <div key={idx} className="flex items-start gap-2 border-b border-slate-800/70 pb-1 last:border-0">
+                                        <div
+                                            key={idx}
+                                            className={`flex items-start gap-2 border-b pb-1 last:border-0 ${
+                                                surfacePalette.isDark ? 'border-slate-800/70' : 'border-slate-200/80'
+                                            }`}
+                                        >
                                             <span
                                                 className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
                                                 style={{
                                                     color:
                                                         entry.level === 'error'
-                                                            ? '#fda4af'
+                                                            ? surfacePalette.logError
                                                             : entry.level === 'warn'
-                                                              ? '#fcd34d'
-                                                              : '#7dd3fc',
+                                                              ? surfacePalette.logWarn
+                                                              : surfacePalette.logInfo,
                                                 }}
                                             >
                                                 {entry.level}
                                             </span>
-                                            <span className="break-all whitespace-pre-wrap flex-1" style={{ color: '#e2e8f0' }}>
+                                            <span className="break-all whitespace-pre-wrap flex-1" style={{ color: surfacePalette.muted }}>
                                                 {entry.message}
                                             </span>
                                             {entry.source && (
-                                                <span className="text-[10px] shrink-0" style={{ color: '#64748b' }}>
+                                                <span className="text-[10px] shrink-0" style={{ color: surfacePalette.gutter }}>
                                                     {entry.source}
                                                 </span>
                                             )}
