@@ -162,28 +162,18 @@ export default function PortalMicrosoftPage() {
         icon={Cloud}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`ent-badge ${status?.connected ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+            <span className={`ent-badge whitespace-nowrap ${status?.connected ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
               {status?.connected ? 'Connected' : 'Not Connected'}
             </span>
-            {status?.connected ? (
+            {status?.connected && (
               <button
                 type="button"
                 onClick={handleDisconnect}
                 disabled={disconnecting}
-                className="ent-button-danger gap-1.5 text-xs"
+                className="ent-button-danger gap-1.5 text-xs whitespace-nowrap"
               >
                 {disconnecting ? <Loader2 size={13} className="animate-spin" /> : <Unplug size={13} />}
                 Disconnect
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleConnect}
-                disabled={connecting}
-                className="btn-primary gap-1.5 text-xs"
-              >
-                {connecting ? <Loader2 size={13} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
-                Connect Microsoft &amp; Teams
               </button>
             )}
           </div>

@@ -540,7 +540,7 @@ export default function PortalTeamPage() {
           </div>
 
           {/* Add / Invite Member */}
-          <div className="ent-card p-5 border-t-2 border-t-primary-600 h-fit min-w-0">
+          <div className="ent-card p-5 h-fit min-w-0">
             <h2 className="text-[13px] font-semibold text-slate-900 mb-3 flex items-center gap-2">
               <UserPlus size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
               {inviteMode === 'direct' ? 'Create Team Member' : 'Invite Member'}

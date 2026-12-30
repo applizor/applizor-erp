@@ -156,7 +156,7 @@ export default function PortalContracts() {
             )}
 
             <div className="ent-card p-3 sm:p-4">
-                <div className="relative w-full max-w-md">
+                <div className="relative w-full">
                     <label htmlFor="contracts-search" className="sr-only">Search contracts</label>
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                     <input

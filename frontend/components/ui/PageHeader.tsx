@@ -13,7 +13,7 @@ interface PageHeaderProps {
 export default function PageHeader({ title, subtitle, icon: Icon, actions }: PageHeaderProps) {
     return (
         <div className="ent-page-header-container">
-            <div className="flex items-start sm:items-center gap-3 md:gap-4 w-full min-w-0">
+            <div className="flex items-start sm:items-center gap-3 md:gap-4 flex-1 min-w-0">
                 <div className="ent-icon-box shrink-0">
                     <Icon size={18} className="md:w-5 md:h-5" aria-hidden="true" />
                 </div>
@@ -23,7 +23,7 @@ export default function PageHeader({ title, subtitle, icon: Icon, actions }: Pag
                 </div>
             </div>
             {actions && (
-                <div className="flex flex-wrap items-center gap-2 md:gap-3 w-full lg:w-auto justify-start lg:justify-end mt-1 lg:mt-0">
+                <div className="shrink-0 flex flex-wrap items-center gap-2 md:gap-2.5 w-full lg:w-auto justify-start lg:justify-end mt-1 lg:mt-0">
                     {actions}
                 </div>
             )}

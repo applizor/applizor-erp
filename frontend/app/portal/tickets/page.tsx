@@ -297,37 +297,40 @@ export default function PortalTicketsPage() {
             />
 
             {/* Status filter (the portal list API supports status + pagination only). */}
-            <div className="ent-card flex flex-wrap items-end gap-3 p-4">
-                <div className="w-full space-y-1.5 sm:w-56">
-                    <span className="ent-label block">
-                        Status
-                    </span>
-                    <CustomSelect
-                        searchable={false}
-                        ariaLabel="Filter tickets by status"
-                        value={status}
-                        onChange={(val) => {
-                            setStatus(val);
-                            setPage(1);
-                        }}
-                        options={STATUS_OPTIONS.map((option) => ({
-                            label: option.label,
-                            value: option.value,
-                        }))}
-                    />
+            <div className="ent-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                    <span className="text-xs font-medium text-slate-600 shrink-0">Status</span>
+                    <div className="w-full sm:w-52">
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter tickets by status"
+                            value={status}
+                            onChange={(val) => {
+                                setStatus(val);
+                                setPage(1);
+                            }}
+                            options={STATUS_OPTIONS.map((option) => ({
+                                label: option.label,
+                                value: option.value,
+                            }))}
+                        />
+                    </div>
+                    {hasFilter && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setStatus('all');
+                                setPage(1);
+                            }}
+                            className="ent-button-secondary"
+                        >
+                            Clear
+                        </button>
+                    )}
                 </div>
-                {hasFilter && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setStatus('all');
-                            setPage(1);
-                        }}
-                        className="ent-button-secondary"
-                    >
-                        Clear
-                    </button>
-                )}
+                <span className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+                    {tickets.length} {tickets.length === 1 ? 'ticket' : 'tickets'}
+                </span>
             </div>
 
             {error ? (

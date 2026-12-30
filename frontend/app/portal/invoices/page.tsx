@@ -128,15 +128,15 @@ export default function PortalInvoices() {
                 subtitle="Track and manage your invoices and payment history."
                 icon={FileText}
                 actions={
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
                             onClick={() => setShowFilters(!showFilters)}
-                            className={`ent-button-secondary ${showFilters ? 'ring-2 ring-primary-500/40' : ''}`}
+                            className={`ent-button-secondary inline-flex items-center whitespace-nowrap ${showFilters ? 'ring-2 ring-primary-500/40' : ''}`}
                         >
                             <Filter size={14} className="mr-1.5" /> Filters
                         </button>
-                        <button type="button" onClick={handleExport} className="ent-button-secondary">
+                        <button type="button" onClick={handleExport} className="ent-button-secondary inline-flex items-center whitespace-nowrap">
                             <Download size={14} className="mr-1.5" /> Export CSV
                         </button>
                     </div>

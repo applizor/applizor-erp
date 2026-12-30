@@ -496,7 +496,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                     </div>
                 </header>
 
-                <main className="flex-1 p-4 md:p-6 max-w-7xl mx-auto w-full min-w-0">
+                <main className="app-main flex-1 px-3 pt-4 pb-6 md:px-6 md:pt-4 md:pb-8 max-w-[1640px] mx-auto w-full min-w-0">
                     <RouteTransition>{children}</RouteTransition>
                 </main>
             </div>
