@@ -691,14 +691,19 @@ export default function TaskDrawer({
         [employees]
     );
 
-    const mentionUsers = useMemo(
-        () => employees.filter((e) => e.userId).map((e) => ({
+    const mentionUsers = useMemo(() => {
+        const staff = employees.filter((e) => e.userId).map((e) => ({
             id: e.userId as string,
             name: `${e.firstName} ${e.lastName}`.trim(),
             type: 'staff',
-        })),
-        [employees]
-    );
+        }));
+        const clients = clientMembers.map((member) => ({
+            id: member.clientTeamMemberId,
+            name: member.clientTeamMember?.name || 'Client member',
+            type: 'client',
+        }));
+        return [...staff, ...clients];
+    }, [employees, clientMembers]);
 
     const clientAssigneeOptions = useMemo(
         () => clientMembers.map((member) => ({
@@ -1014,7 +1019,16 @@ export default function TaskDrawer({
 
                                 <div role="tabpanel" aria-label={activeTab}>
                                     {activeTab === 'comments' && (
-                                        <TaskCommentsPanel taskId={taskId} onCountChange={setCommentCount} mentionUsers={mentionUsers} />
+                                        <TaskCommentsPanel
+                                            taskId={taskId}
+                                            onCountChange={setCommentCount}
+                                            mentionUsers={mentionUsers}
+                                            allowClientVisibility={
+                                                projectHasClient !== false ||
+                                                form.visibility === 'client' ||
+                                                Boolean(task?.createdClientId || task?.clientCreator)
+                                            }
+                                        />
                                     )}
                                     {activeTab === 'history' && (
                                         <TaskHistoryPanel taskId={taskId} refreshKey={historyRefreshKey} statusLabels={statusLabelsMap} />

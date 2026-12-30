@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, useAuth } from '@/lib/auth';
+import { mapStaffPathToPortalPath } from '@/lib/portal-links';
 import { getBaseUrl } from '@/lib/utils/url';
-import { ShieldAlert } from 'lucide-react';
+import { ArrowRight, ShieldAlert } from 'lucide-react';
 import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 
@@ -34,9 +36,37 @@ function formatSsoError(raw: string): string {
   return raw;
 }
 
+function getSafeStaffRedirect(raw: string | null): string {
+  if (!raw) return '/dashboard';
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return '/dashboard';
+  if (
+    trimmed.startsWith('/login') ||
+    trimmed.startsWith('/register') ||
+    trimmed.startsWith('/forgot-password') ||
+    trimmed.startsWith('/reset-password') ||
+    trimmed.startsWith('/portal')
+  ) {
+    return '/dashboard';
+  }
+  return trimmed;
+}
+
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const rawRedirect = searchParams.get('redirect');
+  const redirectTo = getSafeStaffRedirect(rawRedirect);
+  const portalLoginHref = (() => {
+    if (!rawRedirect || !rawRedirect.startsWith('/') || rawRedirect.startsWith('//')) {
+      return '/portal/login';
+    }
+    const [p, q = ''] = rawRedirect.split('?');
+    const mapped = mapStaffPathToPortalPath(p, q ? `?${q}` : '');
+    return mapped !== '/portal/dashboard'
+      ? `/portal/login?redirect=${encodeURIComponent(mapped)}`
+      : '/portal/login';
+  })();
   const { setUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -60,7 +90,7 @@ function LoginContent() {
       // Publish the session to AuthProvider so the client-side navigation to
       // /dashboard already has the user + permissions (no refetch needed).
       setUser(res.user);
-      router.push('/dashboard');
+      router.push(redirectTo);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
@@ -165,6 +195,16 @@ function LoginContent() {
                 Sign in with Microsoft
               </button>
 {/* Google and SAML SSO buttons intentionally hidden for now (Microsoft only). */}
+            </div>
+
+            <div className="pt-3 border-t border-slate-900/[0.06] flex items-center justify-between text-[12px]">
+              <span className="text-[#64748b]">Client portal user?</span>
+              <Link
+                href={portalLoginHref}
+                className="inline-flex items-center gap-1 font-medium text-[#0f172a] hover:underline"
+              >
+                Portal sign in <ArrowRight size={13} aria-hidden="true" />
+              </Link>
             </div>
 
           </form>

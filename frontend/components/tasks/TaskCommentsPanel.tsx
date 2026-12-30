@@ -47,9 +47,16 @@ interface TaskCommentsPanelProps {
     onCountChange?: (count: number) => void;
     /** Optional `@` mention candidates (staff users with userId). */
     mentionUsers?: MentionUser[];
+    /** False on internal projects without a client — hides the Client visible toggle. */
+    allowClientVisibility?: boolean;
 }
 
-export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: TaskCommentsPanelProps) {
+export function TaskCommentsPanel({
+    taskId,
+    onCountChange,
+    mentionUsers = [],
+    allowClientVisibility = true,
+}: TaskCommentsPanelProps) {
     const { user } = useAuth();
     const toast = useToast();
     const { socket } = useSocket();
@@ -65,6 +72,13 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
     const totalCount = useMemo(
         () => comments.reduce((sum, c) => sum + 1 + (Array.isArray(c.replies) ? c.replies.length : 0), 0),
         [comments]
+    );
+
+    // Client members can only be mentioned on client-visible comments — on an
+    // internal comment they would never see it, so keep them out of the picker.
+    const visibleMentionUsers = useMemo(
+        () => (isInternalComment ? mentionUsers.filter((u) => u.type !== 'client') : mentionUsers),
+        [mentionUsers, isInternalComment]
     );
 
     const fetchComments = useCallback(async () => {
@@ -86,15 +100,24 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
     }, [taskId, fetchComments]);
 
     useEffect(() => {
-        countRef.current?.(totalCount);
-    }, [totalCount]);
+        if (!loading) {
+            countRef.current?.(totalCount);
+        }
+    }, [loading, totalCount]);
+
+    // When a project has no client (internal project), force new non-reply comments internal.
+    useEffect(() => {
+        if (!allowClientVisibility && !replyTo) {
+            setIsInternalComment(true);
+        }
+    }, [allowClientVisibility, replyTo]);
 
     // Reply target decides the default visibility: client thread → visible to client.
     useEffect(() => {
         if (!replyTo) return;
         const isClientThread = Boolean(replyTo.clientId || replyTo.clientMemberId || replyTo.clientMember);
-        setIsInternalComment(!isClientThread);
-    }, [replyTo]);
+        setIsInternalComment(allowClientVisibility ? !isClientThread : true);
+    }, [replyTo, allowClientVisibility]);
 
     useEffect(() => {
         if (!socket) return;
@@ -214,11 +237,11 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
                     onPost={postComment}
                     compact
                     showPostButton={false}
-                    mentionUsers={mentionUsers}
+                    mentionUsers={visibleMentionUsers}
                     placeholder={
                         replyTo
                             ? `Reply to ${getCommentAuthorLabel(replyTo)}...`
-                            : mentionUsers.length > 0
+                            : visibleMentionUsers.length > 0
                                 ? 'Write a comment... Type @ to mention'
                                 : 'Write a comment...'
                     }
@@ -227,30 +250,36 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
 
                 <div className={`px-3.5 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 ${isInternalComment ? 'bg-[#f8fafc] border-slate-900/[0.06]' : 'bg-[#fff2e5]/70 border-amber-200/60'}`}>
                     <div className="flex items-center gap-2">
-                        <div className="ent-seg-tabs" role="group" aria-label="Comment visibility">
-                            <button
-                                type="button"
-                                onClick={() => setIsInternalComment(true)}
-                                aria-pressed={isInternalComment}
-                                data-active={isInternalComment}
-                                className={`ent-seg-tab h-6 px-2.5 inline-flex items-center gap-1 text-[11px] ${
-                                    isInternalComment ? '!bg-[#111827] !text-white' : ''
-                                }`}
-                            >
-                                <Lock size={10.5} aria-hidden="true" /> Internal
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setIsInternalComment(false)}
-                                aria-pressed={!isInternalComment}
-                                data-active={!isInternalComment}
-                                className={`ent-seg-tab h-6 px-2.5 inline-flex items-center gap-1 text-[11px] ${
-                                    !isInternalComment ? '!bg-[#c2410c] !text-white' : ''
-                                }`}
-                            >
-                                <Eye size={10.5} aria-hidden="true" /> Client visible
-                            </button>
-                        </div>
+                        {allowClientVisibility ? (
+                            <div className="ent-seg-tabs" role="group" aria-label="Comment visibility">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsInternalComment(true)}
+                                    aria-pressed={isInternalComment}
+                                    data-active={isInternalComment}
+                                    className={`ent-seg-tab h-6 px-2.5 inline-flex items-center gap-1 text-[11px] ${
+                                        isInternalComment ? '!bg-[#111827] !text-white' : ''
+                                    }`}
+                                >
+                                    <Lock size={10.5} aria-hidden="true" /> Internal
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsInternalComment(false)}
+                                    aria-pressed={!isInternalComment}
+                                    data-active={!isInternalComment}
+                                    className={`ent-seg-tab h-6 px-2.5 inline-flex items-center gap-1 text-[11px] ${
+                                        !isInternalComment ? '!bg-[#c2410c] !text-white' : ''
+                                    }`}
+                                >
+                                    <Eye size={10.5} aria-hidden="true" /> Client visible
+                                </button>
+                            </div>
+                        ) : (
+                            <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
+                                <Lock size={10} aria-hidden="true" /> Internal only
+                            </span>
+                        )}
                         <span className="hidden sm:inline text-[11px] text-[#64748b]">
                             Ctrl+Enter to send
                         </span>

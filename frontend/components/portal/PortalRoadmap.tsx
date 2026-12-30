@@ -191,7 +191,7 @@ export default function PortalRoadmap({ projectId }: { projectId: string }) {
                                             </div>
                                         ) : (
                                             <p className="text-xs text-amber-800/80">
-                                                Milestone review is managed by your client admin or reviewer.
+                                                Milestone review is managed by your account administrator or reviewer.
                                             </p>
                                         )}
                                     </div>

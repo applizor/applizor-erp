@@ -7,6 +7,7 @@ import { auth } from '@/lib/auth';
 import Sidebar from '@/components/Sidebar';
 import TopHeader from '@/components/TopHeader';
 import { RouteTransition } from '@/components/ui/RouteTransition';
+import { mapStaffPathToPortalPath } from '@/lib/portal-links';
 
 export default function MainLayout({
     children,
@@ -18,16 +19,22 @@ export default function MainLayout({
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
+        const search = typeof window !== 'undefined' ? window.location.search || '' : '';
         if (typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client') {
-            router.replace('/portal/dashboard');
+            router.replace(mapStaffPathToPortalPath(pathname || '/', search));
             return;
         }
         if (!auth.isAuthenticated()) {
-            router.replace('/login');
+            const fullPath = `${pathname || '/'}${search}`;
+            const loginUrl =
+                pathname && pathname !== '/' && pathname !== '/dashboard'
+                    ? `/login?redirect=${encodeURIComponent(fullPath)}`
+                    : '/login';
+            router.replace(loginUrl);
             return;
         }
         setMounted(true);
-    }, [router]);
+    }, [pathname, router]);
 
     if (!mounted) return null;
 

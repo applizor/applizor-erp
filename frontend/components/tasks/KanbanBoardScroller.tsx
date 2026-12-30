@@ -187,7 +187,7 @@ export function KanbanBoardScroller({
         <div className={`flex flex-col min-h-0 ${wrapperClassName}`}>
             {hasOverflow && (
                 <div
-                    className="flex items-center gap-2 mb-2 px-1 shrink-0"
+                    className="flex items-center gap-1.5 mb-1.5 px-0.5 shrink-0"
                     role="region"
                     aria-label="Board horizontal scroll"
                 >
@@ -196,33 +196,40 @@ export function KanbanBoardScroller({
                         onClick={() => scrollByStep(-1)}
                         disabled={!canScrollLeft}
                         aria-label="Scroll board left"
-                        className="h-6 w-6 rounded-md border border-slate-200/90 bg-white/90 text-slate-600 hover:text-slate-900 hover:bg-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-sm transition-colors shrink-0"
+                        className="h-5 w-5 rounded border border-slate-200/80 bg-white/85 text-slate-500 hover:text-slate-900 hover:bg-white disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors shrink-0"
                     >
-                        <ChevronLeft size={13} aria-hidden="true" />
+                        <ChevronLeft size={11} aria-hidden="true" />
                     </button>
 
                     <div
-                        ref={trackRef}
+                        className="group relative flex-1 py-1.5 flex items-center cursor-pointer"
                         onPointerDown={handleTrackPointerDown}
-                        className="relative h-2.5 flex-1 rounded-full bg-slate-200/70"
                     >
                         <div
-                            role="scrollbar"
-                            aria-label="Board horizontal scroll position"
-                            aria-controls={ariaLabel}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={scrollPercent}
-                            aria-orientation="horizontal"
-                            tabIndex={0}
-                            onPointerDown={handleThumbPointerDown}
-                            onPointerMove={handleThumbPointerMove}
-                            onPointerUp={endThumbDrag}
-                            onPointerCancel={endThumbDrag}
-                            onKeyDown={handleThumbKeyDown}
-                            style={{ width: `${thumbWidthPct}%`, left: `${thumbLeftPct}%` }}
-                            className="absolute top-0 h-full rounded-full bg-slate-500/60 hover:bg-slate-600/80 active:bg-slate-700/90 cursor-grab active:cursor-grabbing touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-slate-500/60 focus-visible:ring-offset-1"
-                        />
+                            ref={trackRef}
+                            onPointerDown={handleTrackPointerDown}
+                            className="relative h-1 group-hover:h-1.5 w-full rounded-full bg-slate-200/70 transition-[height] duration-150"
+                        >
+                            <div
+                                role="scrollbar"
+                                aria-label="Board horizontal scroll position"
+                                aria-controls={ariaLabel}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={scrollPercent}
+                                aria-orientation="horizontal"
+                                tabIndex={0}
+                                onPointerDown={handleThumbPointerDown}
+                                onPointerMove={handleThumbPointerMove}
+                                onPointerUp={endThumbDrag}
+                                onPointerCancel={endThumbDrag}
+                                onKeyDown={handleThumbKeyDown}
+                                style={{ width: `${thumbWidthPct}%`, left: `${thumbLeftPct}%` }}
+                                className="absolute top-0 h-full rounded-full bg-slate-400/75 group-hover:bg-slate-500/85 active:bg-slate-600 cursor-grab active:cursor-grabbing touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-slate-500/60 focus-visible:ring-offset-1 transition-colors"
+                            >
+                                <span aria-hidden="true" className="absolute -inset-y-1.5 inset-x-0" />
+                            </div>
+                        </div>
                     </div>
 
                     <button
@@ -230,9 +237,9 @@ export function KanbanBoardScroller({
                         onClick={() => scrollByStep(1)}
                         disabled={!canScrollRight}
                         aria-label="Scroll board right"
-                        className="h-6 w-6 rounded-md border border-slate-200/90 bg-white/90 text-slate-600 hover:text-slate-900 hover:bg-white disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center shadow-sm transition-colors shrink-0"
+                        className="h-5 w-5 rounded border border-slate-200/80 bg-white/85 text-slate-500 hover:text-slate-900 hover:bg-white disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors shrink-0"
                     >
-                        <ChevronRight size={13} aria-hidden="true" />
+                        <ChevronRight size={11} aria-hidden="true" />
                     </button>
                 </div>
             )}

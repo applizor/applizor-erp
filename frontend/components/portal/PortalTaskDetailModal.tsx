@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { X, Paperclip, Send, Clock, CheckCircle2, User, MessageSquare, Loader2, Plus, Edit2, Check, Trash2, Eye, Download } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { X, Paperclip, Clock, CheckCircle2, User, MessageSquare, Loader2, Plus, Edit2, Check, Trash2, Eye, Download } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -9,26 +9,32 @@ import api from '@/lib/api';
 import Portal from '@/components/ui/Portal';
 import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import CommentItem from '@/components/tasks/CommentItem';
+import { PortalTaskCommentsPanel } from '@/components/portal/PortalTaskCommentsPanel';
 import { useSocket } from '@/context/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
 import { usePortalPermission } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';
+import { rewriteHrefForSurface } from '@/lib/portal-links';
 import { PortalDocumentPreviewDialog, type PortalPreviewDocument } from '@/components/portal/PortalDocumentPreviewDialog';
-
-const isPortalCommentEmpty = (html: string): boolean => {
-    if (!html) return true;
-    const text = html
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .trim();
-    return text.length === 0;
-};
+import type { MentionUser } from '@/components/ui/RichTextEditor';
 
 const sanitizeHtml = (html?: string | null): string => {
     if (!html) return '';
     if (typeof window === 'undefined') return html.replace(/<[^>]*>/g, '');
-    return DOMPurify.sanitize(html);
+    const clean = DOMPurify.sanitize(html);
+    if (!clean.includes('<a')) return clean;
+    const template = document.createElement('template');
+    template.innerHTML = clean;
+    template.content.querySelectorAll('a').forEach((anchor) => {
+        const href = anchor.getAttribute('href');
+        if (href) {
+            const rewritten = rewriteHrefForSurface(href, 'portal');
+            if (rewritten !== href) anchor.setAttribute('href', rewritten);
+        }
+        anchor.setAttribute('target', '_blank');
+        anchor.setAttribute('rel', 'noopener noreferrer');
+    });
+    return template.innerHTML;
 };
 
 import dynamic from 'next/dynamic';
@@ -41,18 +47,25 @@ const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
 
 interface PortalTaskDetailModalProps {
     taskId: string;
+    projectClientMembers?: Array<{
+        clientTeamMemberId?: string;
+        clientTeamMember?: { id?: string; name?: string } | null;
+    }>;
     onClose: () => void;
     onUpdate: () => void;
 }
 
-export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: PortalTaskDetailModalProps) {
+export default function PortalTaskDetailModal({
+    taskId,
+    projectClientMembers = [],
+    onClose,
+    onUpdate,
+}: PortalTaskDetailModalProps) {
     const [task, setTask] = useState<any>(null);
     const [projectStatuses, setProjectStatuses] = useState<Array<{ key: string; label: string; category: string; color?: string }>>([]);
-    const [comments, setComments] = useState<any[]>([]);
     const [history, setHistory] = useState<any[]>([]);
-    // Removed activeTab state as sidebar is now History only
-    const [newComment, setNewComment] = useState('');
-    const [replyTo, setReplyTo] = useState<any>(null);
+    const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
+    const [commentCount, setCommentCount] = useState<number>(0);
     const [isLoading, setIsLoading] = useState(true);
     const toast = useToast();
     const { confirm } = useConfirm();
@@ -67,8 +80,6 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [previewAttachment, setPreviewAttachment] = useState<PortalPreviewDocument | null>(null);
-    // const [isRejecting, setIsRejecting] = useState(false); // Duplicate, removed
-    // const [rejectionReason, setRejectionReason] = useState(''); // Duplicate, removed
 
     // Portal Team role flags (project-wise). Main client ke liye hooks true dete hain.
     // Task approve/reject backend `canManageTasks` maangta hai (review bar isi par gated hai).
@@ -76,17 +87,27 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const canUpload = usePortalPermission('uploadDocuments', task?.projectId);
     const canComment = usePortalPermission('comment', task?.projectId);
 
+    const mentionUsers = useMemo<MentionUser[]>(() => {
+        const list: MentionUser[] = [];
+        const seen = new Set<string>();
+        for (const cm of projectClientMembers || []) {
+            const id = cm?.clientTeamMemberId || cm?.clientTeamMember?.id;
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            list.push({ id, name: cm.clientTeamMember?.name || 'Team member', type: 'Your Team' });
+        }
+        return list;
+    }, [projectClientMembers]);
+
     useEffect(() => {
         if (taskId) {
             fetchTaskDetails();
-            fetchComments();
             fetchHistory();
         }
     }, [taskId]);
 
     useEffect(() => {
         if (!task?.projectId) return;
-        fetchMembers(task.projectId);
         let cancelled = false;
         api.get(`/portal/projects/${task.projectId}/statuses`)
             .then((res) => {
@@ -97,18 +118,6 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
             .catch(() => { /* fallback to defaults */ });
         return () => { cancelled = true; };
     }, [task?.projectId]);
-
-    const fetchMembers = async (_pid: string) => { /* reserved */ };
-    void fetchMembers;
-
-    const fetchComments = async () => {
-        try {
-            const res = await api.get(`/portal/tasks/${taskId}/comments`);
-            setComments(res.data);
-        } catch (error) {
-            console.error(error);
-        }
-    };
 
     const fetchHistory = async () => {
         try {
@@ -128,11 +137,12 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                 !document.activeElement?.hasAttribute('contenteditable')) {
 
                 e.preventDefault();
-                const editor = document.querySelector('#portal-comment-editor .jodit-wysiwyg') as HTMLElement;
+                const container = document.getElementById('portal-comment-editor');
+                const editor = container?.querySelector('[contenteditable="true"]') as HTMLElement | null;
                 if (editor) {
                     editor.focus();
                 } else {
-                    document.getElementById('portal-comment-editor')?.scrollIntoView({ behavior: 'smooth' });
+                    container?.scrollIntoView({ behavior: 'smooth' });
                 }
             }
         };
@@ -147,16 +157,11 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
         const onTaskUpdated = (data: any) => {
             if (data.id === taskId) fetchTaskDetails();
         };
-        const onCommentAdded = (data: any) => {
-            if (data.taskId === taskId) fetchComments();
-        };
 
         socket.on('TASK_UPDATED', onTaskUpdated);
-        socket.on('COMMENT_ADDED', onCommentAdded);
 
         return () => {
             socket.off('TASK_UPDATED', onTaskUpdated);
-            socket.off('COMMENT_ADDED', onCommentAdded);
         };
     }, [socket, taskId]);
 
@@ -175,27 +180,11 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
             setIsRejecting(false);
             setRejectionReason('');
             fetchTaskDetails();
-            fetchComments();
+            setCommentsRefreshKey((k) => k + 1);
             fetchHistory();
             onUpdate();
         } catch (error) {
             toast.error('Action failed');
-        }
-    };
-
-    const postComment = async () => {
-        if (!newComment.trim()) return;
-        try {
-            await api.post(`/portal/tasks/${taskId}/comments`, {
-                content: newComment,
-                parentId: replyTo?.parentId || replyTo?.id || null
-            });
-            setNewComment('');
-            setReplyTo(null);
-            fetchComments();
-            toast.success('Comment posted');
-        } catch (error) {
-            toast.error('Failed to post comment');
         }
     };
 
@@ -639,66 +628,20 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                             <div className="mt-8 border-t border-slate-900/[0.06] pt-6">
                                 <h4 className="text-xs font-semibold text-slate-800 mb-5 flex items-center gap-2">
                                     <MessageSquare size={14} className="text-slate-400" />
-                                    Activity & Discussion
+                                    Activity &amp; Discussion
+                                    {commentCount > 0 && (
+                                        <span className="text-[11px] font-medium text-slate-400 tabular-nums">({commentCount})</span>
+                                    )}
                                 </h4>
 
-                                <div className="space-y-5 mb-6">
-                                    {comments.length === 0 && (
-                                        <div className="text-center py-6 bg-white/50 rounded-xl border border-slate-900/[0.12] border-dashed">
-                                            <p className="text-xs font-medium text-slate-500">No comments yet — start the conversation below.</p>
-                                        </div>
-                                    )}
-                                    {comments.map((comment: any) => (
-                                        <CommentItem
-                                            key={comment.id}
-                                            comment={comment}
-                                            onReply={(c) => {
-                                                setReplyTo(c);
-                                                document.getElementById('portal-comment-editor')?.scrollIntoView({ behavior: 'smooth' });
-                                            }}
-                                        />
-                                    ))}
-                                </div>
-
-                                {canComment && (
-                                    <div id="portal-comment-editor" className="bg-white border border-slate-900/[0.08] rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-slate-900/10 focus-within:border-slate-400">
-                                        {replyTo && (
-                                            <div className="bg-slate-50 px-4 py-2 border-b border-slate-200/70 flex items-center justify-between">
-                                                <span className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
-                                                    <Send size={11} className="rotate-180" /> Replying to {replyTo.user ? `${replyTo.user.firstName}` : replyTo.clientMember?.name || replyTo.client?.name || 'comment'}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setReplyTo(null)}
-                                                    aria-label="Cancel reply"
-                                                    className="text-slate-400 hover:text-slate-700"
-                                                >
-                                                    <X size={13} />
-                                                </button>
-                                            </div>
-                                        )}
-                                        <RichTextEditor
-                                            value={newComment}
-                                            onChange={setNewComment}
-                                            onPost={postComment}
-                                            compact
-                                            showPostButton={false}
-                                            placeholder={replyTo ? 'Write your reply...' : 'Write a comment...'}
-                                            className="border-none shadow-none rounded-none"
-                                        />
-                                        <div className="bg-white/70 px-3.5 py-2 flex flex-wrap justify-between items-center gap-2 border-t border-slate-900/[0.06]">
-                                            <span className="text-[11px] text-[#64748b]">Visible to your project team · Ctrl+Enter to send</span>
-                                            <button
-                                                type="button"
-                                                onClick={postComment}
-                                                disabled={isPortalCommentEmpty(newComment)}
-                                                className="btn-primary !py-1.5 !px-3.5 text-xs disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap"
-                                            >
-                                                <Send size={12} /> {replyTo ? 'Post reply' : 'Comment'}
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
+                                <PortalTaskCommentsPanel
+                                    taskId={taskId}
+                                    canComment={canComment}
+                                    mentionUsers={mentionUsers}
+                                    refreshKey={commentsRefreshKey}
+                                    onCountChange={setCommentCount}
+                                    onCommentPosted={onUpdate}
+                                />
                             </div>
 
                         </div>

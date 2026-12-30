@@ -10,7 +10,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    Check, ChevronDown, Eye, Loader2, Lock, MessageSquare, Search, Send, UserPlus,
+    AlertCircle, Bookmark, Bug, Check, CheckSquare, ChevronDown, Eye, Layout, Loader2, Lock, MessageSquare, Search, Send, UserPlus,
 } from 'lucide-react';
 import { tasksApi, type TaskComment } from '@/lib/api/tasks';
 import { useToast } from '@/hooks/useToast';
@@ -64,6 +64,29 @@ export const TASK_PRIORITY_OPTIONS = [
     { value: 'high', label: 'High', dot: 'bg-orange-500', badge: 'bg-orange-50 text-orange-700 border-orange-200' },
     { value: 'urgent', label: 'Urgent', dot: 'bg-rose-500', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
 ] as const;
+
+export const TASK_TYPE_OPTIONS = [
+    { value: 'task', label: 'Task' },
+    { value: 'bug', label: 'Bug' },
+    { value: 'issue', label: 'Issue' },
+    { value: 'story', label: 'Story' },
+    { value: 'epic', label: 'Epic' },
+] as const;
+
+export function TaskTypeIcon({ type, size = 14 }: { type?: string | null; size?: number }) {
+    switch ((type || '').toLowerCase()) {
+        case 'bug':
+            return <Bug size={size} className="text-rose-500 shrink-0" aria-hidden="true" />;
+        case 'issue':
+            return <AlertCircle size={size} className="text-amber-500 shrink-0" aria-hidden="true" />;
+        case 'story':
+            return <Bookmark size={size} className="text-emerald-500 shrink-0" aria-hidden="true" />;
+        case 'epic':
+            return <Layout size={size} className="text-purple-600 shrink-0" aria-hidden="true" />;
+        default:
+            return <CheckSquare size={size} className="text-blue-500 shrink-0" aria-hidden="true" />;
+    }
+}
 
 const STATUS_FALLBACK_STYLE: Record<string, { badge: string; dot: string }> = {
     'todo': { badge: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
@@ -229,7 +252,12 @@ function PortalPopover({
     }
 
     return (
-        <span className="inline-flex" onClick={(e) => e.stopPropagation()}>
+        <span
+            className="inline-flex"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+        >
             <button
                 ref={triggerRef}
                 type="button"
@@ -237,6 +265,9 @@ function PortalPopover({
                 aria-expanded={open}
                 aria-label={ariaLabel}
                 onClick={toggle}
+                onKeyDown={(e) => {
+                    if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+                }}
                 className="inline-flex items-center rounded transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
                 {trigger}
@@ -405,6 +436,79 @@ export function InlinePriorityMenu({
                                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-slate-900/[0.06] font-semibold text-[#0f172a]' : 'text-slate-700 hover:bg-slate-50 font-medium'}`}
                             >
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} aria-hidden="true" />
+                                <span className="flex-1">{opt.label}</span>
+                                {active && <Check size={12} className="text-[#111827] shrink-0" aria-hidden="true" />}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+        </PortalPopover>
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 2b. InlineTypeMenu
+// ---------------------------------------------------------------------------
+
+export function InlineTypeMenu({
+    type,
+    taskTitle,
+    disabled = false,
+    compact = false,
+    onChange,
+}: {
+    type: string;
+    taskTitle: string;
+    disabled?: boolean;
+    compact?: boolean;
+    onChange: (nextType: string) => void;
+}) {
+    const normalized = (type || 'task').toLowerCase();
+    const current = TASK_TYPE_OPTIONS.find((t) => t.value === normalized);
+    const label = current?.label || (type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Task');
+
+    return (
+        <PortalPopover
+            ariaLabel={`Change issue type of ${taskTitle}`}
+            disabled={disabled}
+            width={152}
+            align="left"
+            trigger={
+                compact ? (
+                    <span
+                        title={disabled ? `Type: ${label}` : `Type: ${label} (click to change)`}
+                        className={`inline-flex items-center justify-center rounded-md p-1 -m-1 transition-colors ${
+                            disabled ? '' : 'hover:bg-slate-100 cursor-pointer'
+                        }`}
+                    >
+                        <TaskTypeIcon type={normalized} size={14} />
+                    </span>
+                ) : (
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] border border-slate-200 bg-white text-slate-700 text-[11.5px] font-medium whitespace-nowrap transition-colors ${disabled ? '' : 'hover:bg-slate-50 cursor-pointer'}`}>
+                        <TaskTypeIcon type={normalized} size={13} />
+                        {label}
+                        {!disabled && <ChevronDown size={10} className="opacity-60 shrink-0" aria-hidden="true" />}
+                    </span>
+                )
+            }
+        >
+            {(close) => (
+                <div className="py-1">
+                    {TASK_TYPE_OPTIONS.map((opt) => {
+                        const active = opt.value === normalized;
+                        return (
+                            <button
+                                key={opt.value}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    if (!active) onChange(opt.value);
+                                    close();
+                                }}
+                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-slate-900/[0.06] font-semibold text-[#0f172a]' : 'text-slate-700 hover:bg-slate-50 font-medium'}`}
+                            >
+                                <TaskTypeIcon type={opt.value} size={13} />
                                 <span className="flex-1">{opt.label}</span>
                                 {active && <Check size={12} className="text-[#111827] shrink-0" aria-hidden="true" />}
                             </button>

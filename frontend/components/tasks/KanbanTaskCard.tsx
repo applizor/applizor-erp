@@ -8,7 +8,7 @@ import {
     DraggableRubric,
 } from '@hello-pangea/dnd';
 import {
-    MoreVertical, MessageSquare, Bug, Bookmark, Layout, CheckSquare,
+    MoreVertical, MessageSquare,
     Users, Clock, Timer, Calendar, ListTree
 } from 'lucide-react';
 import { format, isValid, parseISO } from 'date-fns';
@@ -16,6 +16,8 @@ import { KanbanMoveSelect, KanbanMoveOption } from '@/components/ui/KanbanMoveSe
 import { EmptyState } from '@/components/ui/EmptyState';
 import {
     InlineAssigneeMenu,
+    InlineTypeMenu,
+    TaskTypeIcon,
     extractTaskAssignees,
     type TaskRowAssignee,
     type TaskRowClientAssignee,
@@ -128,6 +130,8 @@ interface KanbanTaskCardBodyProps {
     onSelect?: (taskId: string) => void;
     onMenuToggle?: (e: React.MouseEvent, taskId: string) => void;
     onQuickLog?: (task: KanbanTask) => void;
+    onComments?: (task: KanbanTask) => void;
+    onTypeChange?: (taskId: string, nextType: string) => void;
     moveOptions?: KanbanMoveOption[];
     onMove?: (taskId: string, status: string) => void;
     members?: TaskRowMemberOption[];
@@ -153,6 +157,8 @@ export function KanbanTaskCardBody({
     onSelect,
     onMenuToggle,
     onQuickLog,
+    onComments,
+    onTypeChange,
     moveOptions,
     onMove,
     members = [],
@@ -250,17 +256,18 @@ export function KanbanTaskCardBody({
 
             <div className="flex items-center justify-between mt-3 border-t border-slate-50 pt-2.5 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                    <div title={task.type} className="shrink-0">
-                        {task.type === 'bug' ? (
-                            <Bug size={14} className="text-rose-500" />
-                        ) : task.type === 'story' ? (
-                            <Bookmark size={14} className="text-emerald-500" />
-                        ) : task.type === 'epic' ? (
-                            <Layout size={14} className="text-purple-600" />
-                        ) : (
-                            <CheckSquare size={14} className="text-blue-500" />
-                        )}
-                    </div>
+                    {!isClone && onTypeChange ? (
+                        <InlineTypeMenu
+                            type={task.type}
+                            taskTitle={task.title}
+                            compact
+                            onChange={(nextType) => onTypeChange(task.id, nextType)}
+                        />
+                    ) : (
+                        <div title={task.type} className="shrink-0">
+                            <TaskTypeIcon type={task.type} size={14} />
+                        </div>
+                    )}
                     {task.storyPoints ? (
                         <span className="w-5 h-5 rounded-full bg-[#f2f4f7] text-[#475467] flex items-center justify-center text-[10.5px] font-medium tabular-nums shrink-0">
                             {task.storyPoints}
@@ -292,10 +299,37 @@ export function KanbanTaskCardBody({
                             <ListTree size={12} /> {task._count?.subtasks}
                         </div>
                     )}
-                    {(task._count?.comments || 0) > 0 && (
-                        <div className="flex items-center gap-1 text-[11px] text-[#667085] tabular-nums">
-                            <MessageSquare size={12} /> {task._count?.comments}
-                        </div>
+                    {!isClone && onComments ? (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onComments(task);
+                            }}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => {
+                                if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+                            }}
+                            title="View and add comments"
+                            aria-label={`Comments for ${task.title}${(task._count?.comments || 0) > 0 ? `, ${task._count?.comments}` : ''}`}
+                            className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1 text-[11px] tabular-nums transition-colors ${
+                                task.hasUnansweredComment
+                                    ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                    : 'text-[#667085] hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                        >
+                            <MessageSquare size={12} aria-hidden="true" />
+                            {(task._count?.comments || 0) > 0 && (
+                                <span>{task._count?.comments}</span>
+                            )}
+                        </button>
+                    ) : (
+                        (task._count?.comments || 0) > 0 && (
+                            <div className="flex items-center gap-1 text-[11px] text-[#667085] tabular-nums">
+                                <MessageSquare size={12} /> {task._count?.comments}
+                            </div>
+                        )
                     )}
 
                     <div className="flex items-center -space-x-1.5" onClick={(e) => e.stopPropagation()}>
@@ -378,6 +412,8 @@ interface KanbanTaskCardProps {
     onOpen: (taskId: string) => void;
     onMenuToggle: (e: React.MouseEvent, taskId: string) => void;
     onQuickLog: (task: KanbanTask) => void;
+    onComments?: (task: KanbanTask) => void;
+    onTypeChange?: (taskId: string, nextType: string) => void;
     moveOptions?: KanbanMoveOption[];
     onMove?: (taskId: string, status: string) => void;
     members?: TaskRowMemberOption[];
@@ -409,6 +445,8 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
     onOpen,
     onMenuToggle,
     onQuickLog,
+    onComments,
+    onTypeChange,
     moveOptions,
     onMove,
     members,
@@ -451,6 +489,8 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
                             onSelect={onSelect}
                             onMenuToggle={onMenuToggle}
                             onQuickLog={onQuickLog}
+                            onComments={onComments}
+                            onTypeChange={onTypeChange}
                             moveOptions={moveOptions}
                             onMove={onMove}
                             members={members}

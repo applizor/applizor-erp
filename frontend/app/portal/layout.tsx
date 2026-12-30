@@ -33,6 +33,7 @@ import { useSocket } from '@/context/SocketContext';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { PORTAL_SESSION_EVENT } from '@/lib/portal-access';
+import { mapPortalPathToStaffPath } from '@/lib/portal-links';
 
 /**
  * Portal auth screens run outside the authenticated portal gate because invite
@@ -65,7 +66,7 @@ const ROUTE_LABELS: Record<string, string> = {
     microsoft: 'Microsoft & Teams',
     profile: 'Profile',
     team: 'Team',
-    api: 'API Console',
+    api: 'API Workspace',
 };
 
 function clearPortalSession() {
@@ -157,6 +158,20 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         const portalType = localStorage.getItem('portalType');
 
         if (!token || !userData || userData === 'undefined' || portalType !== 'client') {
+            if (token && userData && userData !== 'undefined' && !portalType) {
+                try {
+                    const parsed = JSON.parse(userData);
+                    if (parsed && typeof parsed === 'object' && parsed.type !== 'client' && parsed.type !== 'client_member') {
+                        const staffTarget = mapPortalPathToStaffPath(pathname, window.location.search || '');
+                        if (staffTarget) {
+                            router.replace(staffTarget);
+                            return;
+                        }
+                    }
+                } catch {
+                    // Fall through to portal login
+                }
+            }
             syncedTokenRef.current = null;
             setUser(null);
             setAuthChecked(false);
@@ -491,7 +506,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         </button>
                     )}
                     <div
-                        title={!isExpanded ? `${user?.name || 'Client'}${user?.email ? ` (${user.email})` : ''}` : undefined}
+                        title={!isExpanded ? `${user?.name || 'Account User'}${user?.email ? ` (${user.email})` : ''}` : undefined}
                         className={`flex items-center rounded-xl border ${
                             !isExpanded ? 'justify-center px-0 py-2' : 'gap-2.5 px-2.5 py-2'
                         } ${
@@ -505,7 +520,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         </div>
                         {isExpanded && (
                             <div className="flex-1 min-w-0">
-                                <p className={`text-[12.5px] font-medium truncate leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>{user?.name || 'Client'}</p>
+                                <p className={`text-[12.5px] font-medium truncate leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>{user?.name || 'Account User'}</p>
                                 <p className={`text-[11px] truncate leading-tight mt-0.5 ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>{user?.email}</p>
                             </div>
                         )}

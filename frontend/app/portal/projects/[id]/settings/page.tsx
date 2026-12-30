@@ -29,7 +29,7 @@ export default function PortalProjectApiSettingsPage() {
 
             <PageHeader
                 title="API Access"
-                subtitle="API Workspace access is managed by your delivery team."
+                subtitle="API Workspace access is managed by your project team."
                 icon={ShieldCheck}
             />
 
@@ -39,9 +39,9 @@ export default function PortalProjectApiSettingsPage() {
                         <ShieldCheck className="h-5 w-5" />
                     </div>
                     <div className="space-y-1.5">
-                        <h2 className="text-sm font-semibold text-slate-900">Managed by Delivery Team</h2>
+                        <h2 className="text-sm font-semibold text-slate-900">Managed by Your Project Team</h2>
                         <p className="text-sm text-slate-600 leading-relaxed">
-                            To protect project security and credentials, API collections, environments, and team member permissions are configured exclusively by your Applizor project administrator. Contact your project manager if you or a teammate needs API access.
+                            To protect project security and credentials, API collections, environments, and team member permissions are configured by your project manager. Contact your project team if you or a teammate needs API access.
                         </p>
                     </div>
                 </div>

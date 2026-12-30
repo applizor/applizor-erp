@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Reply, Trash2, Lock, Check, X } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { rewriteHrefForSurface } from '@/lib/portal-links';
 
 // Comment bodies are rich text (Lexical) rendered as HTML. Only safe formatting
 // tags are kept; scripts, event handlers, iframes, and javascript: URLs are stripped.
@@ -12,16 +13,6 @@ const COMMENT_ALLOWED_TAGS = [
     'a', 'ul', 'ol', 'li', 'span', 'code', 'pre', 'blockquote', 'h1', 'h2', 'h3',
 ];
 const COMMENT_ALLOWED_ATTR = ['href', 'target', 'rel', 'class', 'data-id'];
-
-// Links must never get window.opener access or a referrer.
-if (typeof window !== 'undefined') {
-    DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-        if (node.tagName === 'A') {
-            node.setAttribute('target', '_blank');
-            node.setAttribute('rel', 'noopener noreferrer');
-        }
-    });
-}
 
 const escapeHtml = (value: string) =>
     value
@@ -33,15 +24,31 @@ const escapeHtml = (value: string) =>
 
 /**
  * Sanitise comment HTML before `dangerouslySetInnerHTML`.
- * During SSR DOMPurify has no DOM, so the server fallback strips tags and escapes.
+ * Enforces safe link attributes (`noopener noreferrer`) without global DOMPurify
+ * hooks and rewrites same-app share links for the active surface (`staff` | `portal`).
  */
-export const sanitizeCommentHtml = (html: string): string => {
+export const sanitizeCommentHtml = (html: string, surface: 'staff' | 'portal' = 'staff'): string => {
     if (!html) return '';
     if (typeof window === 'undefined') return escapeHtml(html.replace(/<[^>]*>/g, ''));
-    return DOMPurify.sanitize(html, {
+    const clean = DOMPurify.sanitize(html, {
         ALLOWED_TAGS: COMMENT_ALLOWED_TAGS,
         ALLOWED_ATTR: COMMENT_ALLOWED_ATTR,
     });
+    if (!clean.includes('<a')) return clean;
+    const template = document.createElement('template');
+    template.innerHTML = clean;
+    template.content.querySelectorAll('a').forEach((anchor) => {
+        const href = anchor.getAttribute('href');
+        if (href) {
+            const rewritten = rewriteHrefForSurface(href, surface);
+            if (rewritten !== href) {
+                anchor.setAttribute('href', rewritten);
+            }
+        }
+        anchor.setAttribute('target', '_blank');
+        anchor.setAttribute('rel', 'noopener noreferrer');
+    });
+    return template.innerHTML;
 };
 
 interface CommentItemProps {
@@ -50,6 +57,7 @@ interface CommentItemProps {
     onDelete?: (commentId: string) => void;
     currentUserId?: string;
     isReply?: boolean;
+    surface?: 'staff' | 'portal';
 }
 
 function getInitials(name: string) {
@@ -83,8 +91,16 @@ function timeAgo(date: string) {
     return formatDate(then, { month: 'short', day: 'numeric' });
 }
 
-export default function CommentItem({ comment, onReply, onDelete, currentUserId, isReply = false }: CommentItemProps) {
+export default function CommentItem({
+    comment,
+    onReply,
+    onDelete,
+    currentUserId,
+    isReply = false,
+    surface = 'staff',
+}: CommentItemProps) {
     const [confirmDelete, setConfirmDelete] = useState(false);
+    const isPortal = surface === 'portal';
 
     // Guest user: comment starts with [Name] prefix from Teams
     const isGuestComment = !comment.user && !comment.client && !comment.clientMember && comment.content?.startsWith('[');
@@ -139,17 +155,26 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                             </time>
                         )}
                         {isClient && (
-                            <span className="ent-badge ent-badge-warning">
-                                {comment.clientMember && !comment.clientId ? 'Client Team' : 'Client'}
+                            <span className={isPortal ? 'ent-badge ent-badge-neutral' : 'ent-badge ent-badge-warning'}>
+                                {isPortal
+                                    ? (comment.clientMember && !comment.clientId ? 'Your Team' : 'Account Owner')
+                                    : (comment.clientMember && !comment.clientId ? 'Client Team' : 'Client')}
                             </span>
                         )}
-                        {comment.isInternal ? (
-                            <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
-                                <Lock size={9} aria-hidden="true" /> Internal
-                            </span>
-                        ) : !isClient && (
-                            <span className="ent-badge ent-badge-success">
-                                Visible to client
+                        {!isPortal && (
+                            comment.isInternal ? (
+                                <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
+                                    <Lock size={9} aria-hidden="true" /> Internal
+                                </span>
+                            ) : !isClient && (
+                                <span className="ent-badge ent-badge-success">
+                                    Visible to client
+                                </span>
+                            )
+                        )}
+                        {isPortal && !isClient && (
+                            <span className="ent-badge ent-badge-info">
+                                Project Team
                             </span>
                         )}
                     </div>
@@ -158,7 +183,10 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                     <div
                         className="text-[13px] text-slate-700 leading-relaxed break-words [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-slate-600 [&_code]:bg-slate-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-[12px] [&_code]:font-mono [&_a]:text-primary-600 [&_a]:underline [&_.mention]:bg-primary-50 [&_.mention]:text-primary-700 [&_.mention]:font-medium [&_.mention]:px-1 [&_.mention]:rounded"
                         dangerouslySetInnerHTML={{
-                            __html: sanitizeCommentHtml(isGuestComment ? comment.content.replace(/^\[[^\]]+\]\s*/, '') : comment.content),
+                            __html: sanitizeCommentHtml(
+                                isGuestComment ? comment.content.replace(/^\[[^\]]+\]\s*/, '') : comment.content,
+                                surface
+                            ),
                         }}
                     />
 
@@ -215,6 +243,7 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                             onDelete={onDelete}
                             currentUserId={currentUserId}
                             isReply={true}
+                            surface={surface}
                         />
                     ))}
                 </div>

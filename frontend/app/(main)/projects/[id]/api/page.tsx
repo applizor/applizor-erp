@@ -17,6 +17,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+    AlertCircle,
     Code2,
     Eye,
     FileText,
@@ -153,6 +154,8 @@ function ProjectApiWorkspaceContent() {
         (pid: string, state: any) => apiWorkspaceApi.putSession(pid, state),
         [],
     );
+    const deepLinkRequestId = searchParams.get('requestId');
+    const [dismissedDeepLinkWarning, setDismissedDeepLinkWarning] = useState<string | null>(null);
     const {
         actorKey,
         selection,
@@ -172,7 +175,7 @@ function ProjectApiWorkspaceContent() {
     } = useApiWorkspaceSession({
         projectId,
         actorKeyHint,
-        deepLinkRequestId: searchParams.get('requestId'),
+        deepLinkRequestId,
         loadRemoteSession,
         saveRemoteSession,
     });
@@ -1057,6 +1060,13 @@ function ProjectApiWorkspaceContent() {
             ? findTreeNode(collections, selection.id, selection.kind)
             : null;
     const currentDocNode = selection?.kind === 'doc' ? docDetail : null;
+    const isMissingDeepLinkRequest = Boolean(
+        !loading &&
+        !loadError &&
+        deepLinkRequestId &&
+        dismissedDeepLinkWarning !== deepLinkRequestId &&
+        !findRequestNode(collections, deepLinkRequestId)
+    );
 
     if (loading) {
         return (
@@ -1252,6 +1262,31 @@ function ProjectApiWorkspaceContent() {
                     </Button>
                 </div>
             </div>
+
+            {isMissingDeepLinkRequest && deepLinkRequestId && (
+                <div
+                    role="alert"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900"
+                >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                        <div className="space-y-0.5">
+                            <p className="font-semibold">Shared API request unavailable</p>
+                            <p className="text-amber-800/90">
+                                This API request could not be found or you do not have access to it in this project.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setDismissedDeepLinkWarning(deepLinkRequestId)}
+                        aria-label="Dismiss notice"
+                        className="rounded-lg p-1 text-amber-700 hover:bg-amber-100 transition-colors shrink-0"
+                    >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+            )}
 
             {activeTab === 'workbench' && (
                 <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-4 items-start">

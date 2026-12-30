@@ -12,7 +12,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Code2, FileText, History, Plus, RefreshCw, ShieldCheck, Trash2, Variable } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Code2, FileText, History, Plus, RefreshCw, ShieldCheck, Trash2, Variable, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -132,6 +132,8 @@ function PortalProjectApiWorkspaceContent() {
         (pid: string, state: any) => portalApiWorkspace.putSession(pid, state),
         [],
     );
+    const deepLinkRequestId = searchParams.get('requestId');
+    const [dismissedDeepLinkWarning, setDismissedDeepLinkWarning] = useState<string | null>(null);
     const {
         actorKey,
         selection,
@@ -151,7 +153,7 @@ function PortalProjectApiWorkspaceContent() {
     } = useApiWorkspaceSession({
         projectId,
         actorKeyHint: portalActorKey,
-        deepLinkRequestId: searchParams.get('requestId'),
+        deepLinkRequestId,
         loadRemoteSession,
         saveRemoteSession,
     });
@@ -714,6 +716,14 @@ function PortalProjectApiWorkspaceContent() {
         selection?.kind === 'collection' || selection?.kind === 'folder'
             ? findTreeNode(collections, selection.id, selection.kind)
             : null;
+    const isMissingDeepLinkRequest = Boolean(
+        !loading &&
+        !loadError &&
+        hasAnyApiAccess &&
+        deepLinkRequestId &&
+        dismissedDeepLinkWarning !== deepLinkRequestId &&
+        !findRequestNode(collections, deepLinkRequestId)
+    );
 
     if (loading) {
         return <div className="h-[60vh] flex items-center justify-center"><LoadingSpinner size="lg" /></div>;
@@ -797,6 +807,31 @@ function PortalProjectApiWorkspaceContent() {
                     );
                 })}
             </div>
+
+            {isMissingDeepLinkRequest && deepLinkRequestId && (
+                <div
+                    role="alert"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900"
+                >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                        <div className="space-y-0.5">
+                            <p className="font-semibold">Shared API request unavailable</p>
+                            <p className="text-amber-800/90">
+                                This API request is either not shared with your portal account or no longer exists. Contact your project manager if you need access to it.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setDismissedDeepLinkWarning(deepLinkRequestId)}
+                        aria-label="Dismiss notice"
+                        className="rounded-lg p-1 text-amber-700 hover:bg-amber-100 transition-colors shrink-0"
+                    >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+            )}
 
             {activeTab === 'workbench' && (
                 <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-4 items-start">

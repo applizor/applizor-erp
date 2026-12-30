@@ -18,6 +18,7 @@ import {
     MessageSquare,
     Paperclip,
     RotateCcw,
+    Users,
     XCircle,
 } from 'lucide-react';
 import api from '@/lib/api';
@@ -51,7 +52,9 @@ import {
     columnDroppableClass,
     formatTaskDateTime,
     formatTaskDateFull,
+    KanbanCountBadge,
 } from '@/components/tasks/KanbanTaskCard';
+import { PortalBoardCommentsDialog } from '@/components/portal/PortalBoardCommentsDialog';
 
 export interface PortalProjectStatus {
     id: string;
@@ -68,6 +71,8 @@ interface PortalTaskBoardProps {
     projectId?: string;
     tasks: any[];
     statuses?: PortalProjectStatus[];
+    projectMembers?: any[];
+    projectClientMembers?: any[];
     onTaskClick: (task: any) => void;
     canManage?: boolean;
     allowUserReorder?: boolean;
@@ -151,6 +156,8 @@ export default function PortalTaskBoard({
     projectId,
     tasks,
     statuses,
+    projectMembers = [],
+    projectClientMembers = [],
     onTaskClick,
     canManage = true,
     allowUserReorder = true,
@@ -166,6 +173,7 @@ export default function PortalTaskBoard({
     const [rejectModalTask, setRejectModalTask] = useState<any | null>(null);
     const [rejectionReason, setRejectionReason] = useState('');
     const [submittingReview, setSubmittingReview] = useState(false);
+    const [commentsTask, setCommentsTask] = useState<any | null>(null);
 
     useEffect(() => {
         setBoardTasks(tasks || []);
@@ -299,7 +307,14 @@ export default function PortalTaskBoard({
         }
 
         if (clientList.length === 0 && staffList.length === 0) {
-            return <span className="text-[11px] text-slate-400">Unassigned</span>;
+            return (
+                <span
+                    title="Unassigned"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#f2f4f7] text-[#98a2b3] border-2 border-white"
+                >
+                    <Users size={12} aria-hidden="true" />
+                </span>
+            );
         }
 
         return (
@@ -307,7 +322,7 @@ export default function PortalTaskBoard({
                 {clientList.slice(0, 2).map((cm) => (
                     <span
                         key={`c-${cm.id}`}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 border-2 border-white text-[10px] font-medium text-white uppercase"
                         title={`${cm.name} (Team)`}
                     >
                         {getInitials(cm.name)}
@@ -318,7 +333,7 @@ export default function PortalTaskBoard({
                     return (
                         <span
                             key={`s-${emp.id}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 border border-white text-[10px] font-semibold text-slate-700"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#111827] border-2 border-white text-[10px] font-medium text-white uppercase"
                             title={fullName}
                         >
                             {getInitials(fullName)}
@@ -497,7 +512,7 @@ export default function PortalTaskBoard({
         const isBusy = updatingTaskId === task.id;
         return (
             <div
-                className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'mt-2.5 pt-2.5 border-t border-slate-100'}`}
+                className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'mt-2.5'}`}
                 onClick={(e) => e.stopPropagation()}
             >
                 <button
@@ -521,6 +536,54 @@ export default function PortalTaskBoard({
             </div>
         );
     };
+
+    const handleCommentsCountChange = useCallback((taskId: string, nextCount: number) => {
+        setBoardTasks((prev) =>
+            prev.map((t) =>
+                t.id === taskId
+                    ? { ...t, _count: { ...(t._count || {}), comments: nextCount } }
+                    : t
+            )
+        );
+    }, []);
+
+    const commentsDialog = (
+        <PortalBoardCommentsDialog
+            task={commentsTask}
+            projectId={effectiveProjectId}
+            statusMeta={commentsTask ? getTaskStatusMeta(commentsTask) : null}
+            projectMembers={projectMembers}
+            projectClientMembers={projectClientMembers}
+            onClose={() => setCommentsTask(null)}
+            onOpenTask={(t) => {
+                setCommentsTask(null);
+                onTaskClick(t);
+            }}
+            onCountChange={handleCommentsCountChange}
+            onCommentPosted={onTaskUpdated}
+        />
+    );
+
+    const renderCommentButton = (task: any) => (
+        <button
+            type="button"
+            onClick={(e) => {
+                e.stopPropagation();
+                setCommentsTask(task);
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+            }}
+            title="View and add comments"
+            aria-label={`Comments for ${task.title}${task._count?.comments > 0 ? `, ${task._count.comments}` : ''}`}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1 text-[11px] text-[#667085] hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0 tabular-nums"
+        >
+            <MessageSquare size={12} aria-hidden="true" />
+            {task._count?.comments > 0 && <span>{task._count.comments}</span>}
+        </button>
+    );
 
     // Shared rejection modal (available across board, queue, and table views)
     const rejectionDialog = (
@@ -589,35 +652,32 @@ export default function PortalTaskBoard({
                             ? '0 8px 20px -8px rgba(15, 23, 42, 0.18)'
                             : '0 18px 40px -12px rgba(15, 23, 42, 0.28), 0 0 0 2px rgba(59, 130, 246, 0.24)',
                     }}
-                    className={`kanban-card kanban-card-clone p-3 rounded-xl bg-white/95 border border-primary-400 select-none ${
+                    className={`kanban-card kanban-card-clone p-3.5 rounded-xl bg-white/[0.90] border border-primary-400 select-none group ${
                         snapshot.isDropAnimating ? 'is-drop-animating' : 'is-dragging'
                     }`}
                 >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center justify-between gap-2 mb-2">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                             <span
-                                className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
                             >
                                 {task.priority || 'medium'}
                             </span>
                             {task.type && (
-                                <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize bg-slate-100 text-slate-600">
+                                <span className="px-2 py-0.5 rounded-md text-[11px] font-medium capitalize bg-slate-100 text-slate-600">
                                     {task.type}
                                 </span>
                             )}
                         </div>
-                        <span className="font-mono text-[10.5px] text-slate-400 shrink-0">
-                            #{task.id?.slice(0, 6).toUpperCase()}
-                        </span>
                     </div>
-                    <h4 className="text-[13px] font-semibold text-slate-800 leading-snug mb-2 line-clamp-2">
+                    <h4 className="text-[13px] font-medium text-[#101828] leading-snug mb-2 line-clamp-2">
                         {task.title}
                     </h4>
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div className="mt-3 pt-2.5 border-t border-slate-50 flex items-center justify-between gap-2 text-[11px] text-[#667085]">
                         <div className="flex items-center gap-2 min-w-0">
                             {(task.updatedAt || task.createdAt) && (
-                                <span className="inline-flex items-center gap-1 truncate">
-                                    <Clock size={10} className="shrink-0" />
+                                <span className="inline-flex items-center gap-1 truncate tabular-nums">
+                                    <Clock size={11} className="shrink-0" />
                                     {formatTaskDateTime(task.updatedAt || task.createdAt)}
                                 </span>
                             )}
@@ -782,12 +842,7 @@ export default function PortalTaskBoard({
                                                                                 {task.title}
                                                                             </p>
                                                                             <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
-                                                                                {task._count?.comments > 0 && (
-                                                                                    <span className="inline-flex items-center gap-1">
-                                                                                        <MessageSquare size={11} />
-                                                                                        {task._count.comments}
-                                                                                    </span>
-                                                                                )}
+                                                                                {renderCommentButton(task)}
                                                                                 {task._count?.documents > 0 && (
                                                                                     <span className="inline-flex items-center gap-1">
                                                                                         <Paperclip size={11} />
@@ -929,6 +984,18 @@ export default function PortalTaskBoard({
                                             type="button"
                                             onClick={(e) => {
                                                 e.stopPropagation();
+                                                setCommentsTask(task);
+                                            }}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                                            aria-label={`Comments for ${task.title}${task._count?.comments > 0 ? `, ${task._count.comments}` : ''}`}
+                                        >
+                                            <MessageSquare size={12} aria-hidden="true" />
+                                            Comments{task._count?.comments > 0 ? ` (${task._count.comments})` : ''}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
                                                 onTaskClick(task);
                                             }}
                                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
@@ -943,6 +1010,7 @@ export default function PortalTaskBoard({
                     </MobileCardList>
                 </div>
                 {rejectionDialog}
+                {commentsDialog}
             </>
         );
     }
@@ -993,10 +1061,7 @@ export default function PortalTaskBoard({
                                             {formatTaskDateTime(task.updatedAt || task.createdAt) || 'Recently updated'}
                                         </span>
                                         <div className="flex items-center gap-2.5">
-                                            <span className="inline-flex items-center gap-1">
-                                                <MessageSquare size={12} className="text-slate-400" />
-                                                {task._count?.comments || 0}
-                                            </span>
+                                            {renderCommentButton(task)}
                                             <span className="inline-flex items-center gap-1">
                                                 <Paperclip size={12} className="text-slate-400" />
                                                 {task._count?.documents || 0}
@@ -1027,6 +1092,7 @@ export default function PortalTaskBoard({
                     })}
                 </div>
                 {rejectionDialog}
+                {commentsDialog}
             </>
         );
     }
@@ -1094,9 +1160,7 @@ export default function PortalTaskBoard({
                                             {col.label}
                                         </span>
                                     </div>
-                                    <span className="bg-white text-slate-700 border border-slate-200/70 text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums shrink-0">
-                                        {colTasks.length}
-                                    </span>
+                                    <KanbanCountBadge count={colTasks.length} />
                                 </div>
 
                                 <StrictModeDroppable
@@ -1125,77 +1189,65 @@ export default function PortalTaskBoard({
                                                                 {...provided.draggableProps}
                                                                 {...provided.dragHandleProps}
                                                                 onClick={() => onTaskClick(task)}
-                                                                className={`kanban-card p-3 rounded-xl bg-white/95 border shadow-sm select-none ${
-                                                                    canManage
-                                                                        ? 'cursor-grab hover:border-primary-300'
-                                                                        : 'cursor-pointer hover:border-slate-300'
+                                                                className={`kanban-card p-3.5 rounded-xl bg-white/[0.90] border shadow-[0_1px_0_rgba(255,255,255,0.95)_inset,0_6px_18px_-10px_rgba(15,23,42,0.12),0_1px_2px_rgba(15,23,42,0.04)] group select-none ${
+                                                                    canManage ? 'cursor-grab' : 'cursor-pointer'
                                                                 } ${
                                                                     snapshot.isDragging
                                                                         ? 'is-dragging border-primary-400 shadow-lg opacity-40'
-                                                                        : 'border-slate-200/80'
+                                                                        : 'border-white'
                                                                 }`}
                                                             >
-                                                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                                <div className="flex items-center justify-between gap-2 mb-2">
                                                                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                                                         <span
-                                                                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                                                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
                                                                         >
                                                                             {task.priority || 'medium'}
                                                                         </span>
                                                                         {task.type && (
-                                                                            <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize bg-slate-100 text-slate-600">
+                                                                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium capitalize bg-slate-100 text-slate-600">
                                                                                 {task.type}
                                                                             </span>
                                                                         )}
                                                                     </div>
-                                                                    <span className="font-mono text-[10.5px] text-slate-400 shrink-0">
-                                                                        #{task.id?.slice(0, 6).toUpperCase()}
-                                                                    </span>
                                                                 </div>
 
-                                                                <h4 className="text-[13px] font-semibold text-slate-800 leading-snug mb-2 line-clamp-2">
+                                                                <h4 className="text-[13px] font-medium text-[#101828] leading-snug mb-2 line-clamp-2">
                                                                     {task.title}
                                                                 </h4>
 
-                                                                <div className="pt-2 border-t border-slate-100 space-y-2">
-                                                                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                                                                        <div className="flex items-center gap-2 min-w-0">
-                                                                            {(task.updatedAt || task.createdAt) && (
-                                                                                <span
-                                                                                    className="inline-flex items-center gap-1 truncate"
-                                                                                    title={formatTaskDateFull(
-                                                                                        task.updatedAt || task.createdAt
-                                                                                    )}
-                                                                                >
-                                                                                    <Clock size={10} className="shrink-0" />
-                                                                                    {formatTaskDateTime(
-                                                                                        task.updatedAt || task.createdAt
-                                                                                    )}
-                                                                                </span>
-                                                                            )}
-                                                                            {task._count?.comments > 0 && (
-                                                                                <span className="inline-flex items-center gap-0.5 text-slate-500 shrink-0">
-                                                                                    <MessageSquare size={11} />
-                                                                                    {task._count.comments}
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                        <div className="shrink-0">{renderAssignees(task)}</div>
+                                                                {canManage && moveOptions.length > 1 && (
+                                                                    <div className="mb-1.5" onClick={(e) => e.stopPropagation()}>
+                                                                        <KanbanMoveSelect
+                                                                            label={`Move "${task.title}" to status`}
+                                                                            value={resolvedStatusKey}
+                                                                            options={moveOptions}
+                                                                            onChange={(nextStatus) =>
+                                                                                moveTaskToStatus(task.id, nextStatus)
+                                                                            }
+                                                                            disabled={updatingTaskId === task.id}
+                                                                        />
                                                                     </div>
+                                                                )}
 
-                                                                    {canManage && moveOptions.length > 1 && (
-                                                                        <div onClick={(e) => e.stopPropagation()}>
-                                                                            <KanbanMoveSelect
-                                                                                label={`Move "${task.title}" to status`}
-                                                                                value={resolvedStatusKey}
-                                                                                options={moveOptions}
-                                                                                onChange={(nextStatus) =>
-                                                                                    moveTaskToStatus(task.id, nextStatus)
-                                                                                }
-                                                                                disabled={updatingTaskId === task.id}
-                                                                            />
-                                                                        </div>
-                                                                    )}
+                                                                <div className="flex items-center justify-between mt-3 border-t border-slate-50 pt-2.5 gap-2">
+                                                                    <div className="flex items-center gap-2 min-w-0 text-[11px] text-[#667085]">
+                                                                        {(task.updatedAt || task.createdAt) && (
+                                                                            <span
+                                                                                className="inline-flex items-center gap-1 truncate tabular-nums"
+                                                                                title={formatTaskDateFull(
+                                                                                    task.updatedAt || task.createdAt
+                                                                                )}
+                                                                            >
+                                                                                <Clock size={11} className="shrink-0" />
+                                                                                {formatTaskDateTime(
+                                                                                    task.updatedAt || task.createdAt
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                        {renderCommentButton(task)}
+                                                                    </div>
+                                                                    <div className="shrink-0">{renderAssignees(task)}</div>
                                                                 </div>
 
                                                                 {renderReviewActions(task, col, false)}
@@ -1214,6 +1266,7 @@ export default function PortalTaskBoard({
                 </KanbanBoardScroller>
             </DragDropContext>
             {rejectionDialog}
+            {commentsDialog}
         </>
     );
 }

@@ -395,7 +395,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
         for (const cm of project?.clientMembers || []) {
             const ctm = cm.clientTeamMember;
             if (ctm?.id && ctm?.name) {
-                opts.push({ label: `${ctm.name} (Client)`, value: `client:${ctm.id}` });
+                opts.push({ label: `${ctm.name} (Your Team)`, value: `client:${ctm.id}` });
             }
         }
         for (const pm of project?.members || []) {
@@ -403,7 +403,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
             if (emp?.id) {
                 const fullName = [emp.firstName, emp.lastName].filter(Boolean).join(' ').trim();
                 if (fullName) {
-                    opts.push({ label: `${fullName} (Team)`, value: `staff:${emp.id}` });
+                    opts.push({ label: `${fullName} (Project Team)`, value: `staff:${emp.id}` });
                 }
             }
         }
@@ -910,7 +910,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                             )}
                             <div className="ent-card p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
                                 <ShieldCheck size={15} className="text-primary-600 shrink-0 mt-0.5" />
-                                <p>API Workspace permissions for team members are managed by your project administrator.</p>
+                                <p>API Workspace permissions for team members are configured by your project team.</p>
                             </div>
                         </section>
 
@@ -1073,6 +1073,8 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                         projectId={params.id}
                         tasks={filteredTasks}
                         statuses={statuses}
+                        projectMembers={project?.showDeliveryTeamInPortal ? project?.members : []}
+                        projectClientMembers={project?.clientMembers}
                         onTaskClick={setSelectedTask}
                         canManage={canManageTasks}
                         allowUserReorder={sortBy === 'updated' && activeTab !== 'review'}
@@ -1095,6 +1097,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
             {selectedTask && (
                 <PortalTaskDetailModal
                     taskId={selectedTask.id}
+                    projectClientMembers={project?.clientMembers}
                     onClose={handleCloseTaskModal}
                     onUpdate={fetchProjectData}
                 />

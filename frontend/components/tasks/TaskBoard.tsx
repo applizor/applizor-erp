@@ -36,6 +36,7 @@ import {
     createKanbanTaskCloneRenderer, KanbanCountBadge,
     formatTaskDueDate, priorityBadgeClass, type KanbanTask,
 } from '@/components/tasks/KanbanTaskCard';
+import { BoardCommentsDialog } from '@/components/tasks/BoardCommentsDialog';
 import {
     InlineAssigneeMenu, InlinePriorityMenu, InlineQuickComment, InlineStatusMenu,
     extractTaskAssignees, type TaskRowAssignee, type TaskRowClientAssignee,
@@ -517,6 +518,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     // --- Drawer / modal state ---------------------------------------------
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+    const [commentsTask, setCommentsTask] = useState<KanbanTask | null>(null);
 
     // Tasks NEW badge: seen when the detail drawer opens (or right after the
     // current user creates/duplicates the task).
@@ -1022,7 +1024,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
     const handleInlineBoardPatch = useCallback(async (
         taskId: string,
-        patch: { assigneeIds?: string[]; clientAssigneeIds?: string[]; priority?: string },
+        patch: { assigneeIds?: string[]; clientAssigneeIds?: string[]; priority?: string; type?: string },
         optimisticAssignees?: TaskRowAssignee[],
         optimisticClientAssignees?: TaskRowClientAssignee[]
     ) => {
@@ -1041,6 +1043,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         if (t.id !== taskId) return t;
                         const next: BoardTask = { ...t };
                         if (patch.priority !== undefined) next.priority = patch.priority;
+                        if (patch.type !== undefined) next.type = patch.type;
                         if (optimisticAssignees !== undefined) {
                             next.assignees = optimisticAssignees.map((a) => ({ user: a }));
                             next.assignee = optimisticAssignees[0] || undefined;
@@ -1059,7 +1062,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         });
         try {
             await tasksApi.update(taskId, patch);
-            if (filters.assigneeId !== 'all') {
+            if (filters.assigneeId !== 'all' || (patch.type !== undefined && filters.type !== 'all')) {
                 invalidateTasks();
             }
         } catch (error: any) {
@@ -1117,10 +1120,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         // isliye usse filter se exempt rakhte hain warna project board par event drop ho jata.
         // Backend payload me projectId add karna parallel backend kaam hai.
         const isCommentDeleted = type === 'COMMENT_DELETED';
-        if (projectId && !isCommentDeleted && data?.projectId !== projectId) return;
+        // COMMENT_ADDED payload nests the project on `task` (or `_projectId` on company room);
+        // COMMENT_DELETED has no projectId at all and stays exempt (same reason as below).
+        const eventProjectId = data?.projectId ?? data?.task?.projectId ?? data?._projectId ?? null;
+        if (projectId && !isCommentDeleted && eventProjectId !== projectId) return;
         if (
             type === 'TASK_CREATED' || type === 'TASK_UPDATED'
             || type === 'TASK_DELETED' || type === 'COMMENT_DELETED'
+            || type === 'COMMENT_ADDED'
         ) {
             invalidateTasks();
         }
@@ -1142,6 +1149,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             TASK_CREATED: (data) => handleSocketEvent('TASK_CREATED', data),
             TASK_UPDATED: (data) => handleSocketEvent('TASK_UPDATED', data),
             TASK_DELETED: (data) => handleSocketEvent('TASK_DELETED', data),
+            COMMENT_ADDED: (data) => handleSocketEvent('COMMENT_ADDED', data),
             COMMENT_DELETED: (data) => handleSocketEvent('COMMENT_DELETED', data),
             PROJECT_STATUSES_UPDATED: (data) => handleSocketEvent('PROJECT_STATUSES_UPDATED', data),
         };
@@ -1984,6 +1992,10 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                         onOpen={openTask}
                                                         onMenuToggle={handleMenuToggle}
                                                         onQuickLog={handleQuickLog}
+                                                        onComments={setCommentsTask}
+                                                        onTypeChange={canUpdate ? (taskId, nextType) => {
+                                                            void handleInlineBoardPatch(taskId, { type: nextType });
+                                                        } : undefined}
                                                         moveOptions={moveOptions}
                                                         onMove={canUpdate ? handleMoveTask : undefined}
                                                         members={inlineProjectMembers}
@@ -2253,6 +2265,51 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     canCreate={canCreate}
                 />
             )}
+
+            <BoardCommentsDialog
+                task={commentsTask}
+                onClose={() => setCommentsTask(null)}
+                onOpenTask={(tid) => {
+                    setCommentsTask(null);
+                    openTask(tid);
+                }}
+                onCountChange={(tid, nextCount) => {
+                    const prevCount = commentsTask?._count?.comments;
+                    updateBoardCache((prev) => {
+                        const nextColumns: Record<string, BoardColumnData> = {};
+                        for (const [colId, col] of Object.entries(prev.columns)) {
+                            nextColumns[colId] = {
+                                ...col,
+                                tasks: col.tasks.map((t) =>
+                                    t.id === tid
+                                        ? { ...t, _count: { ...(t._count || { documents: 0, subtasks: 0 }), comments: nextCount } }
+                                        : t
+                                ),
+                            };
+                        }
+                        return { ...prev, columns: nextColumns };
+                    });
+                    queryClient.setQueryData<any>(listQueryKey, (old: any) => {
+                        if (!old || !Array.isArray(old.tasks)) return old;
+                        return {
+                            ...old,
+                            tasks: old.tasks.map((t: BoardTask) =>
+                                t.id === tid
+                                    ? { ...t, _count: { ...(t._count || { documents: 0, subtasks: 0 }), comments: nextCount } }
+                                    : t
+                            ),
+                        };
+                    });
+                    setCommentsTask((prev) =>
+                        prev && prev.id === tid
+                            ? { ...prev, _count: { ...(prev._count || { documents: 0, subtasks: 0 }), comments: nextCount } }
+                            : prev
+                    );
+                    if (prevCount !== undefined && prevCount !== nextCount) {
+                        scheduleRefresh();
+                    }
+                }}
+            />
 
             <BulkTimeLogModal
                 open={isBulkLogOpen}

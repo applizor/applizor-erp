@@ -763,6 +763,16 @@
   animation: live-row-flash 1.6s var(--ease-out-soft, ease-out) forwards;
 }
 
+/* Mention token (Lexical editor + saved comment HTML): chip, not plain text */
+.mention {
+  background-color: #f1f5f9;
+  color: #111827;
+  font-weight: 500;
+  padding: 0 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
 /* Scrollbar utilities */
 .no-scrollbar,
 .scrollbar-hide {
@@ -777,12 +787,12 @@
 
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgb(203 213 225 / 0.85) transparent;
+  scrollbar-color: rgb(148 163 184 / 0.5) transparent;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
@@ -790,12 +800,12 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgb(203 213 225 / 0.85);
+  background-color: rgb(148 163 184 / 0.5);
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(148 163 184 / 0.9);
+  background-color: rgb(100 116 139 / 0.8);
 }
 
 [data-theme="liquid-glass-dark"] .custom-scrollbar {
@@ -825,18 +835,17 @@
 }
 
 .kanban-top-scrollbar::-webkit-scrollbar {
-  height: 8px;
+  height: 4px;
 }
 
 .kanban-top-scrollbar::-webkit-scrollbar-track {
-  background: rgba(226, 232, 240, 0.6);
+  background: rgba(226, 232, 240, 0.55);
   border-radius: 9999px;
 }
 
 .kanban-top-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(100, 116, 139, 0.55);
+  background-color: rgba(100, 116, 139, 0.5);
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
 }
 
 .kanban-top-scrollbar::-webkit-scrollbar-thumb:hover {
@@ -962,8 +971,8 @@
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-track {
@@ -971,13 +980,13 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(15, 23, 42, 0.14);
+  background-color: rgba(15, 23, 42, 0.16);
   border-radius: 9999px;
   transition: background-color 180ms var(--ease-out-soft, ease);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(15, 23, 42, 0.28);
+  background-color: rgba(15, 23, 42, 0.32);
 }
 
 /* ==========================================================================

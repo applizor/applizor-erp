@@ -205,7 +205,7 @@ function ClientLoginContent() {
                 </div>
 
                 <div className="pt-2 border-t border-slate-900/[0.06] flex items-center justify-between text-[12px]">
-                    <span className="text-[#64748b]">Internal staff or admin?</span>
+                    <span className="text-[#64748b]">Workspace staff or admin?</span>
                     <Link
                         href="/login"
                         className="inline-flex items-center gap-1 font-medium text-[#0f172a] hover:underline"
