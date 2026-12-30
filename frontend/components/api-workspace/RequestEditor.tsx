@@ -358,7 +358,7 @@ function buildBodyPayload(state: ReturnType<typeof parseBodyState>): { ok: true;
     return { ok: true, value: { mode: 'raw', language: state.language, raw: state.raw } };
 }
 
-export function RequestEditor({
+export const RequestEditor = React.memo(function RequestEditor({
     projectId,
     actorKey,
     summary,
@@ -595,7 +595,7 @@ export function RequestEditor({
         };
         draftSnapshotRef.current = persistCurrentDraft;
         if (!canSupportLocalDraft || !userEditedRef.current || (!dirty && !runOverrides)) return;
-        const timer = setTimeout(persistCurrentDraft, 250);
+        const timer = setTimeout(persistCurrentDraft, 650);
         return () => clearTimeout(timer);
     }, [
         projectId,
@@ -1527,4 +1527,4 @@ export function RequestEditor({
             </div>
         </section>
     );
-}
+});

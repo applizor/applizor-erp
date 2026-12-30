@@ -11,7 +11,7 @@
  * - Keyboard navigation support + readable `text-xs` typography!
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
     ChevronDown,
     ChevronRight,
@@ -230,7 +230,7 @@ function collectAncestorIdsForSelection(
     return [];
 }
 
-export function ApiTreePanel({
+export const ApiTreePanel = React.memo(function ApiTreePanel({
     collections,
     docs,
     selectedKind,
@@ -269,7 +269,8 @@ export function ApiTreePanel({
         });
     }, [collections, selectedKind, selectedId]);
 
-    const q = search.trim().toLowerCase();
+    const deferredSearch = useDeferredValue(search);
+    const q = deferredSearch.trim().toLowerCase();
     const visibleCollections = useMemo(() => filterTree(collections, q), [collections, q]);
     const flatDocs = useMemo(() => {
         const all = flattenDocTree(docs);
@@ -650,4 +651,4 @@ export function ApiTreePanel({
             </div>
         </aside>
     );
-}
+});

@@ -153,7 +153,9 @@ export function useResponseSurfaceBg(): [string, (nextHex: string) => void] {
 }
 
 const MAX_FLATTEN_FIELDS = 150;
-const MAX_HIGHLIGHT_CHARS = 250_000;
+const MAX_HIGHLIGHT_CHARS = 80_000;
+const MAX_HIGHLIGHT_LINES = 800;
+const MAX_EAGER_LINE_ROWS = 1200;
 
 export function getJsonValueAtPath(root: unknown, dotPath: string): unknown {
     if (!dotPath.trim() || root === undefined || root === null) return undefined;
@@ -294,7 +296,7 @@ function highlightJsonLine(line: string, keyPrefix: string, palette: CodeSurface
     return nodes.length > 0 ? nodes : '\u00a0';
 }
 
-export function PrettyJsonCode({
+export const PrettyJsonCode = React.memo(function PrettyJsonCode({
     text,
     isJson,
     wrapLines = true,
@@ -306,12 +308,56 @@ export function PrettyJsonCode({
     surfaceBg?: string;
 }) {
     const palette = useMemo(() => getCodeSurfacePalette(surfaceBg), [surfaceBg]);
+    const [expandAllRows, setExpandAllRows] = useState(false);
+
+    useEffect(() => {
+        setExpandAllRows(false);
+    }, [text]);
+
     const lines = useMemo(() => {
         if (!text) return ['(empty response body)'];
         return text.split('\n');
     }, [text]);
 
-    const enableHighlight = isJson && text.length <= MAX_HIGHLIGHT_CHARS;
+    const enableHighlight = isJson && text.length <= MAX_HIGHLIGHT_CHARS && lines.length <= MAX_HIGHLIGHT_LINES;
+    const isVeryLarge = !expandAllRows && lines.length > MAX_EAGER_LINE_ROWS;
+
+    if (isVeryLarge) {
+        return (
+            <div
+                data-surface={palette.isDark ? 'dark' : 'light'}
+                className="api-code-surface max-h-[460px] overflow-auto rounded-lg border font-mono text-xs leading-relaxed"
+                style={{ color: palette.text, backgroundColor: palette.bg, borderColor: palette.border }}
+            >
+                <div
+                    className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
+                    style={{ backgroundColor: palette.bg, borderColor: palette.border, color: palette.colon }}
+                >
+                    <span>
+                        Fast plain viewer ({lines.length.toLocaleString()} lines) — syntax spans skipped to keep scrolling smooth.
+                    </span>
+                    {lines.length <= 5000 && (
+                        <button
+                            type="button"
+                            onClick={() => setExpandAllRows(true)}
+                            className="font-sans font-medium underline"
+                            style={{ color: palette.key }}
+                        >
+                            Show line numbers
+                        </button>
+                    )}
+                </div>
+                <pre
+                    className={`p-3 m-0 font-mono text-xs leading-relaxed ${
+                        wrapLines ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'
+                    }`}
+                    style={{ color: palette.text, backgroundColor: palette.bg }}
+                >
+                    {text}
+                </pre>
+            </div>
+        );
+    }
 
     return (
         <div
@@ -344,7 +390,7 @@ export function PrettyJsonCode({
             </div>
         </div>
     );
-}
+});
 
 function JsonTreeNode({
     name,
@@ -495,7 +541,7 @@ function JsonTreeNode({
     );
 }
 
-export function InteractiveJsonTree({
+export const InteractiveJsonTree = React.memo(function InteractiveJsonTree({
     data,
     surfaceBg = DEFAULT_RESPONSE_BG,
     onPickEnvField,
@@ -514,4 +560,4 @@ export function InteractiveJsonTree({
             <JsonTreeNode name="" value={data} path="" depth={0} palette={palette} onPickEnvField={onPickEnvField} />
         </div>
     );
-}
+});

@@ -392,54 +392,93 @@ function ProjectApiWorkspaceContent() {
         };
     }, [selection, execResult, execError, execErrorCode, execErrorSuggestion]);
 
-    const guardUnsavedAndSelect = async (next: Selection, meta?: { name?: string; method?: string }) => {
-        if (next?.kind === selection?.kind && next?.id === selection?.id) {
+    const guardUnsavedAndSelect = useCallback(
+        (next: Selection, meta?: { name?: string; method?: string }) => {
+            if (next?.kind === selection?.kind && next?.id === selection?.id) {
+                if (activeTab !== 'workbench') handleTabChange('workbench');
+                return;
+            }
+            // Device-local drafts auto-persist per user & requestId on switch, so no destructive confirm is needed.
+            const resolvedMeta =
+                meta ??
+                (next?.kind === 'request'
+                    ? findRequestNode(collections, next.id)?.request
+                    : undefined);
+            setSelection(
+                next,
+                resolvedMeta ? { name: resolvedMeta.name, method: resolvedMeta.method } : undefined,
+            );
             if (activeTab !== 'workbench') handleTabChange('workbench');
-            return;
-        }
-        // Device-local drafts auto-persist per user & requestId on switch, so no destructive confirm is needed.
-        const resolvedMeta =
-            meta ??
-            (next?.kind === 'request'
-                ? findRequestNode(collections, next.id)?.request
-                : undefined);
-        setSelection(
-            next,
-            resolvedMeta ? { name: resolvedMeta.name, method: resolvedMeta.method } : undefined,
-        );
-        if (activeTab !== 'workbench') handleTabChange('workbench');
-    };
+        },
+        [selection, activeTab, handleTabChange, collections, setSelection],
+    );
 
-    const handleCloseRequestTab = async (tabId: string) => {
-        const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
-        const hasSavedDraft = Boolean(
-            (isClosingActive && editorDirty) ||
-            (typeof window !== 'undefined' &&
-                Boolean(
-                    (() => {
-                        try {
-                            return localStorage.getItem(`api_req_draft:v1:${projectId}:${actorKey}:${tabId}`);
-                        } catch {
-                            return null;
-                        }
-                    })(),
-                )),
-        );
-        if (hasSavedDraft) {
-            const ok = await confirm({
-                title: 'Discard local draft?',
-                message: 'This request has unsaved local edits on your device. Discard them and close this tab?',
-                confirmText: 'Discard & Close',
-                type: 'danger',
-            });
-            if (!ok) return;
-            clearLocalRequestDraft(projectId, actorKey, tabId);
-            if (isClosingActive) setEditorDirty(false);
-        }
-        closeTab(tabId);
-    };
+    const handleSelectCollection = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'collection', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleSelectFolder = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'folder', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleSelectRequest = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'request', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleSelectDoc = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'doc', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleOpenNewCollectionModal = useCallback(() => setNewColOpen(true), []);
+    const handleOpenNewFolderModal = useCallback(
+        (collectionId: string, parentId: string | null) => setNewFolderTarget({ collectionId, parentId }),
+        [],
+    );
+    const handleOpenNewRequestModal = useCallback(
+        (collectionId: string, folderId: string | null) => setNewReqTarget({ collectionId, folderId }),
+        [],
+    );
+    const handleOpenNewDocModal = useCallback(() => setNewDocOpen(true), []);
+    const handleOpenCurlModal = useCallback(
+        (collectionId: string, folderId: string | null) => setCurlTarget({ collectionId, folderId }),
+        [],
+    );
+    const handleOpenShareModal = useCallback(
+        (scope: ApiAccessScope, id: string, name: string) => setShareTarget({ scope, id, name }),
+        [],
+    );
 
-    const handleCloseAllRequestTabs = async () => {
+    const handleCloseRequestTab = useCallback(
+        async (tabId: string) => {
+            const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
+            const hasSavedDraft = Boolean(
+                (isClosingActive && editorDirty) ||
+                    (typeof window !== 'undefined' &&
+                        (() => {
+                            try {
+                                return localStorage.getItem(`api_req_draft:v1:${projectId}:${actorKey}:${tabId}`);
+                            } catch {
+                                return null;
+                            }
+                        })()),
+            );
+            if (hasSavedDraft) {
+                const ok = await confirm({
+                    title: 'Discard local draft?',
+                    message: 'This request has unsaved local edits on your device. Discard them and close this tab?',
+                    confirmText: 'Discard & Close',
+                    type: 'danger',
+                });
+                if (!ok) return;
+                clearLocalRequestDraft(projectId, actorKey, tabId);
+                if (isClosingActive) setEditorDirty(false);
+            }
+            closeTab(tabId);
+        },
+        [selection, editorDirty, projectId, actorKey, confirm, closeTab],
+    );
+
+    const handleCloseAllRequestTabs = useCallback(async () => {
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
                 title: 'Close all open tabs?',
@@ -450,7 +489,7 @@ function ProjectApiWorkspaceContent() {
             if (!ok) return;
         }
         closeAllTabs();
-    };
+    }, [editorDirty, selection, confirm, closeAllTabs]);
 
     const selectedEnv = useMemo(
         () => environments.find((e) => e.id === selectedEnvId) ?? null,
@@ -605,11 +644,31 @@ function ProjectApiWorkspaceContent() {
         [selectedEnv, canModifyEnv, requestDetail, collections, sessionVars, toast]
     );
 
-    const handleRetryBrowserDirect = () => {
+    const handleRetryBrowserDirect = useCallback(() => {
         if (!lastExecuteArgsRef.current) return;
         handleModeChange('browser');
         runExecute({ ...lastExecuteArgsRef.current, mode: 'browser' });
-    };
+    }, [handleModeChange, runExecute]);
+
+    const handleSaveEnvVars = useCallback(
+        async (envId: string, entries: Array<{ key: string; value: string; secret?: boolean }>) => {
+            const updated = await apiWorkspaceApi.patchEnvironmentVariables(envId, { set: entries });
+            setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+        },
+        [],
+    );
+
+    const handleSaveLocalVars = useCallback(
+        (envId: string, entries: Array<{ key: string; value: string; secret?: boolean }>) => {
+            setLocalEnvOverridesBatch(projectId, actorKey, envId, entries);
+            setLocalVarTick((t) => t + 1);
+        },
+        [projectId, actorKey],
+    );
+
+    const handleAppendPostScript = useCallback((code: string) => {
+        setPostScriptAppend({ seq: Date.now(), code });
+    }, []);
 
     const handleSaveRequest = async (input: ApiRequestInput) => {
         if (selection?.kind !== 'request') return;
@@ -767,65 +826,97 @@ function ProjectApiWorkspaceContent() {
         }
     };
 
-    const handleDeleteCollection = async (col: ApiCollectionNode) => {
-        const ok = await confirm({
-            title: 'Delete collection',
-            message: `Delete "${col.name}"?`,
-            confirmText: 'Delete',
-            type: 'danger',
-        });
-        if (!ok) return;
-        try {
-            await apiWorkspaceApi.deleteCollection(col.id, false);
-        } catch (err) {
-            if (httpStatusOf(err) === 409) {
-                const forceOk = await confirm({
-                    title: 'Collection is not empty',
-                    message: `${apiErrorMessage(err)} Force delete collection and ALL contents?`,
-                    confirmText: 'Force Delete All',
-                    type: 'danger',
-                });
-                if (!forceOk) return;
-                await apiWorkspaceApi.deleteCollection(col.id, true);
-            } else {
-                toast.error(apiErrorMessage(err, 'Delete failed'));
-                return;
+    const handleDeleteCollection = useCallback(
+        async (col: ApiCollectionNode) => {
+            const ok = await confirm({
+                title: 'Delete collection',
+                message: `Delete "${col.name}"?`,
+                confirmText: 'Delete',
+                type: 'danger',
+            });
+            if (!ok) return;
+            try {
+                await apiWorkspaceApi.deleteCollection(col.id, false);
+            } catch (err) {
+                if (httpStatusOf(err) === 409) {
+                    const forceOk = await confirm({
+                        title: 'Collection is not empty',
+                        message: `${apiErrorMessage(err)} Force delete collection and ALL contents?`,
+                        confirmText: 'Force Delete All',
+                        type: 'danger',
+                    });
+                    if (!forceOk) return;
+                    await apiWorkspaceApi.deleteCollection(col.id, true);
+                } else {
+                    toast.error(apiErrorMessage(err, 'Delete failed'));
+                    return;
+                }
             }
-        }
-        removeSelectionAndTabIfDeleted('collection', col.id);
-        toast.success('Collection deleted');
-        loadAll(true);
-    };
+            removeSelectionAndTabIfDeleted('collection', col.id);
+            toast.success('Collection deleted');
+            loadAll(true);
+        },
+        [confirm, toast, removeSelectionAndTabIfDeleted, loadAll],
+    );
 
-    const handleDeleteFolder = async (folder: any) => {
-        const ok = await confirm({
-            title: 'Delete folder',
-            message: `Delete "${folder.name}"?`,
-            confirmText: 'Delete',
-            type: 'danger',
-        });
-        if (!ok) return;
-        try {
-            await apiWorkspaceApi.deleteFolder(folder.id, false);
-        } catch (err) {
-            if (httpStatusOf(err) === 409) {
-                const forceOk = await confirm({
-                    title: 'Folder is not empty',
-                    message: `${apiErrorMessage(err)} Force delete folder AND all nested requests/subfolders?`,
-                    confirmText: 'Force Delete All',
-                    type: 'danger',
-                });
-                if (!forceOk) return;
-                await apiWorkspaceApi.deleteFolder(folder.id, true);
-            } else {
-                toast.error(apiErrorMessage(err, 'Delete failed'));
-                return;
+    const handleDeleteFolder = useCallback(
+        async (folder: any) => {
+            const ok = await confirm({
+                title: 'Delete folder',
+                message: `Delete "${folder.name}"?`,
+                confirmText: 'Delete',
+                type: 'danger',
+            });
+            if (!ok) return;
+            try {
+                await apiWorkspaceApi.deleteFolder(folder.id, false);
+            } catch (err) {
+                if (httpStatusOf(err) === 409) {
+                    const forceOk = await confirm({
+                        title: 'Folder is not empty',
+                        message: `${apiErrorMessage(err)} Force delete folder AND all nested requests/subfolders?`,
+                        confirmText: 'Force Delete All',
+                        type: 'danger',
+                    });
+                    if (!forceOk) return;
+                    await apiWorkspaceApi.deleteFolder(folder.id, true);
+                } else {
+                    toast.error(apiErrorMessage(err, 'Delete failed'));
+                    return;
+                }
             }
-        }
-        removeSelectionAndTabIfDeleted('folder', folder.id);
-        toast.success('Folder deleted');
-        loadAll(true);
-    };
+            removeSelectionAndTabIfDeleted('folder', folder.id);
+            toast.success('Folder deleted');
+            loadAll(true);
+        },
+        [confirm, toast, removeSelectionAndTabIfDeleted, loadAll],
+    );
+
+    const handleDuplicateCollection = useCallback(
+        async (col: ApiCollectionNode) => {
+            try {
+                await apiWorkspaceApi.duplicateCollection(col.id);
+                toast.success('Collection duplicated');
+                loadAll(true);
+            } catch (err) {
+                toast.error(apiErrorMessage(err, 'Duplicate failed'));
+            }
+        },
+        [toast, loadAll],
+    );
+
+    const handleDuplicateFolder = useCallback(
+        async (folder: any) => {
+            try {
+                await apiWorkspaceApi.duplicateFolder(folder.id);
+                toast.success('Folder duplicated');
+                loadAll(true);
+            } catch (err) {
+                toast.error(apiErrorMessage(err, 'Duplicate failed'));
+            }
+        },
+        [toast, loadAll],
+    );
 
     const handleImportPostman = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -868,20 +959,23 @@ function ProjectApiWorkspaceContent() {
         }
     };
 
-    const handleExportPostman = async (collectionId: string) => {
-        try {
-            const { blob, filename } = await apiWorkspaceApi.exportPostman(projectId, collectionId, false);
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename || 'collection.postman_collection.json';
-            a.click();
-            URL.revokeObjectURL(url);
-            toast.success('Collection exported (secrets masked)');
-        } catch (err) {
-            toast.error(apiErrorMessage(err, 'Export failed'));
-        }
-    };
+    const handleExportPostman = useCallback(
+        async (collectionId: string) => {
+            try {
+                const { blob, filename } = await apiWorkspaceApi.exportPostman(projectId, collectionId, false);
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename || 'collection.postman_collection.json';
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success('Collection exported (secrets masked)');
+            } catch (err) {
+                toast.error(apiErrorMessage(err, 'Export failed'));
+            }
+        },
+        [projectId, toast],
+    );
 
     const canCreateCollections = Boolean(caps?.isFullAdmin || caps?.canCreateCollections || caps?.canManageCollections);
     const canCreateDocs = Boolean(caps?.isFullAdmin || caps?.canCreateDocs || caps?.canManageDocs);
@@ -914,7 +1008,7 @@ function ProjectApiWorkspaceContent() {
     }
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 api-workspace-shell">
             {/* Unified Single-Row API Workspace Command Bar */}
             <div className="ent-card px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="ent-seg-tabs flex-wrap" role="tablist" aria-label="API workspace sections">
@@ -1101,44 +1195,28 @@ function ProjectApiWorkspaceContent() {
                         selectedId={selection?.id ?? null}
                         canCreateCollection={canCreateCollections}
                         canCreateDoc={canCreateDocs}
-                        onSelectCollection={(id) => guardUnsavedAndSelect({ kind: 'collection', id })}
-                        onSelectFolder={(id) => guardUnsavedAndSelect({ kind: 'folder', id })}
-                        onSelectRequest={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
-                        onSelectDoc={(id) => guardUnsavedAndSelect({ kind: 'doc', id })}
-                        onNewCollection={() => setNewColOpen(true)}
-                        onNewFolder={(collectionId, parentId) => setNewFolderTarget({ collectionId, parentId })}
-                        onNewRequest={(collectionId, folderId) => setNewReqTarget({ collectionId, folderId })}
-                        onNewDoc={() => setNewDocOpen(true)}
+                        onSelectCollection={handleSelectCollection}
+                        onSelectFolder={handleSelectFolder}
+                        onSelectRequest={handleSelectRequest}
+                        onSelectDoc={handleSelectDoc}
+                        onNewCollection={handleOpenNewCollectionModal}
+                        onNewFolder={handleOpenNewFolderModal}
+                        onNewRequest={handleOpenNewRequestModal}
+                        onNewDoc={handleOpenNewDocModal}
                         onDeleteCollection={handleDeleteCollection}
                         onDeleteFolder={handleDeleteFolder}
-                        onDuplicateCollection={async (col) => {
-                            try {
-                                await apiWorkspaceApi.duplicateCollection(col.id);
-                                toast.success('Collection duplicated');
-                                loadAll(true);
-                            } catch (err) {
-                                toast.error(apiErrorMessage(err, 'Duplicate failed'));
-                            }
-                        }}
-                        onDuplicateFolder={async (folder) => {
-                            try {
-                                await apiWorkspaceApi.duplicateFolder(folder.id);
-                                toast.success('Folder duplicated');
-                                loadAll(true);
-                            } catch (err) {
-                                toast.error(apiErrorMessage(err, 'Duplicate failed'));
-                            }
-                        }}
-                        onImportCurl={(collectionId, folderId) => setCurlTarget({ collectionId, folderId })}
+                        onDuplicateCollection={handleDuplicateCollection}
+                        onDuplicateFolder={handleDuplicateFolder}
+                        onImportCurl={handleOpenCurlModal}
                         onExportPostman={handleExportPostman}
-                        onShareNode={(scope, id, name) => setShareTarget({ scope, id, name })}
+                        onShareNode={handleOpenShareModal}
                     />
 
                     <div className="space-y-4 min-w-0">
                         <ApiRequestTabsBar
                             tabs={openRequestTabs}
                             selection={selection}
-                            onSelectTab={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
+                            onSelectTab={handleSelectRequest}
                             onCloseTab={handleCloseRequestTab}
                             onCloseAllTabs={handleCloseAllRequestTabs}
                         />
@@ -1208,19 +1286,9 @@ function ProjectApiWorkspaceContent() {
                                     environments={environments}
                                     canSaveToEnv={canModifyEnv}
                                     canEditRequest={hasApiAccess(foundReq.request.myAccess, 'edit')}
-                                    onSaveEnvVariables={async (envId, entries) => {
-                                        const updated = await apiWorkspaceApi.patchEnvironmentVariables(envId, {
-                                            set: entries,
-                                        });
-                                        setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-                                    }}
-                                    onSaveLocalVariables={(envId, entries) => {
-                                        setLocalEnvOverridesBatch(projectId, actorKey, envId, entries);
-                                        setLocalVarTick((t) => t + 1);
-                                    }}
-                                    onAppendPostScript={(code) => {
-                                        setPostScriptAppend({ seq: Date.now(), code });
-                                    }}
+                                    onSaveEnvVariables={handleSaveEnvVars}
+                                    onSaveLocalVariables={handleSaveLocalVars}
+                                    onAppendPostScript={handleAppendPostScript}
                                     onRetryBrowserDirect={handleRetryBrowserDirect}
                                     onSaveExample={hasApiAccess(foundReq.request.myAccess, 'edit') ? handleSaveExample : undefined}
                                 />

@@ -9,7 +9,7 @@
  * - `truncated` 2MB warning banner + headers/cookies inspection + Copy & Download!
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
     AlertTriangle,
     BookmarkPlus,
@@ -140,7 +140,7 @@ const makeExtractRow = (partial?: Partial<EnvExtractMappingRow>): EnvExtractMapp
     };
 };
 
-export function ResponsePanel({
+export const ResponsePanel = React.memo(function ResponsePanel({
     result,
     executing,
     error,
@@ -200,16 +200,17 @@ export function ResponsePanel({
         return typeof result.body === 'string' ? result.body : JSON.stringify(result.body);
     }, [result?.body]);
 
+    const deferredSearch = useDeferredValue(searchQuery);
     const displayBody = bodyMode === 'raw' ? rawText : formatted.text;
     const filteredLines = useMemo(() => {
-        if (!searchQuery.trim() || result?.isBinary) return null;
-        const q = searchQuery.toLowerCase();
+        if (!deferredSearch.trim() || result?.isBinary) return null;
+        const q = deferredSearch.toLowerCase();
         return displayBody.split('\n').filter((line) => line.toLowerCase().includes(q));
-    }, [displayBody, searchQuery, result?.isBinary]);
+    }, [displayBody, deferredSearch, result?.isBinary]);
 
     const flattenedFields = useMemo(
-        () => (formatted.isJson ? flattenJsonFields(formatted.parsedJson) : []),
-        [formatted.isJson, formatted.parsedJson]
+        () => (extractOpen && formatted.isJson ? flattenJsonFields(formatted.parsedJson) : []),
+        [extractOpen, formatted.isJson, formatted.parsedJson]
     );
 
     const canWriteRemoteForEnv = (env: ApiEnvironmentRecord | null) =>
@@ -1205,4 +1206,4 @@ export function ResponsePanel({
             </Dialog>
         </section>
     );
-}
+});

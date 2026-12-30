@@ -32,7 +32,7 @@ export interface ApiRequestTabsBarProps {
     onCloseAllTabs?: () => void;
 }
 
-export function ApiRequestTabsBar({
+export const ApiRequestTabsBar = React.memo(function ApiRequestTabsBar({
     tabs,
     selection,
     onSelectTab,
@@ -106,4 +106,4 @@ export function ApiRequestTabsBar({
             )}
         </div>
     );
-}
+});

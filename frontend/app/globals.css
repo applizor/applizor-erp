@@ -2182,6 +2182,22 @@
   background-color: #ffffff;
 }
 
+/* API Workspace performance: disable per-frame GPU backdrop blur & heavy card-hover shadows on large scroll containers */
+[data-theme] .api-workspace-shell :is(.ent-card, .ent-seg-tabs) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-theme="liquid-glass"] .api-workspace-shell .ent-card {
+  background: rgba(255, 255, 255, 0.92);
+}
+[data-theme="liquid-glass"] .api-workspace-shell .ent-card:hover {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--shadow-sm);
+}
+.api-workspace-shell .api-code-surface {
+  contain: content;
+}
+
 /* ── Reduced motion ───────────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {

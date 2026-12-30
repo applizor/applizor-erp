@@ -338,54 +338,85 @@ function PortalProjectApiWorkspaceContent() {
         };
     }, [selection, execResult, execError, execErrorCode, execErrorSuggestion]);
 
-    const guardUnsavedAndSelect = async (next: Selection, meta?: { name?: string; method?: string }) => {
-        if (next?.kind === selection?.kind && next?.id === selection?.id) {
+    const guardUnsavedAndSelect = useCallback(
+        (next: Selection, meta?: { name?: string; method?: string }) => {
+            if (next?.kind === selection?.kind && next?.id === selection?.id) {
+                if (activeTab !== 'workbench') handleTabChange('workbench');
+                return;
+            }
+            // Device-local drafts auto-persist per user & requestId on switch.
+            const resolvedMeta =
+                meta ??
+                (next?.kind === 'request'
+                    ? findRequestNode(collections, next.id)?.request
+                    : undefined);
+            setSelection(
+                next,
+                resolvedMeta ? { name: resolvedMeta.name, method: resolvedMeta.method } : undefined,
+            );
             if (activeTab !== 'workbench') handleTabChange('workbench');
-            return;
-        }
-        // Device-local drafts auto-persist per user & requestId on switch.
-        const resolvedMeta =
-            meta ??
-            (next?.kind === 'request'
-                ? findRequestNode(collections, next.id)?.request
-                : undefined);
-        setSelection(
-            next,
-            resolvedMeta ? { name: resolvedMeta.name, method: resolvedMeta.method } : undefined,
-        );
-        if (activeTab !== 'workbench') handleTabChange('workbench');
-    };
+        },
+        [selection, activeTab, handleTabChange, collections, setSelection],
+    );
 
-    const handleCloseRequestTab = async (tabId: string) => {
-        const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
-        const hasSavedDraft = Boolean(
-            (isClosingActive && editorDirty) ||
-            (typeof window !== 'undefined' &&
-                Boolean(
-                    (() => {
-                        try {
-                            return localStorage.getItem(`api_req_draft:v1:${projectId}:${actorKey}:${tabId}`);
-                        } catch {
-                            return null;
-                        }
-                    })(),
-                )),
-        );
-        if (hasSavedDraft) {
-            const ok = await confirm({
-                title: 'Discard local draft?',
-                message: 'This request has unsaved local edits on your device. Discard them and close this tab?',
-                confirmText: 'Discard & Close',
-                type: 'danger',
-            });
-            if (!ok) return;
-            clearLocalRequestDraft(projectId, actorKey, tabId);
-            if (isClosingActive) setEditorDirty(false);
-        }
-        closeTab(tabId);
-    };
+    const handleSelectCollection = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'collection', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleSelectFolder = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'folder', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleSelectRequest = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'request', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleSelectDoc = useCallback(
+        (id: string) => guardUnsavedAndSelect({ kind: 'doc', id }),
+        [guardUnsavedAndSelect],
+    );
+    const handleOpenNewCollectionModal = useCallback(() => setNewColOpen(true), []);
+    const handleOpenNewFolderModal = useCallback(
+        (collectionId: string, parentId: string | null) => setNewFolderTarget({ collectionId, parentId }),
+        [],
+    );
+    const handleOpenNewRequestModal = useCallback(
+        (collectionId: string, folderId: string | null) => setNewReqTarget({ collectionId, folderId }),
+        [],
+    );
+    const handleOpenNewDocModal = useCallback(() => setNewDocOpen(true), []);
 
-    const handleCloseAllRequestTabs = async () => {
+    const handleCloseRequestTab = useCallback(
+        async (tabId: string) => {
+            const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
+            const hasSavedDraft = Boolean(
+                (isClosingActive && editorDirty) ||
+                    (typeof window !== 'undefined' &&
+                        (() => {
+                            try {
+                                return localStorage.getItem(`api_req_draft:v1:${projectId}:${actorKey}:${tabId}`);
+                            } catch {
+                                return null;
+                            }
+                        })()),
+            );
+            if (hasSavedDraft) {
+                const ok = await confirm({
+                    title: 'Discard local draft?',
+                    message: 'This request has unsaved local edits on your device. Discard them and close this tab?',
+                    confirmText: 'Discard & Close',
+                    type: 'danger',
+                });
+                if (!ok) return;
+                clearLocalRequestDraft(projectId, actorKey, tabId);
+                if (isClosingActive) setEditorDirty(false);
+            }
+            closeTab(tabId);
+        },
+        [selection, editorDirty, projectId, actorKey, confirm, closeTab],
+    );
+
+    const handleCloseAllRequestTabs = useCallback(async () => {
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
                 title: 'Close all open tabs?',
@@ -396,7 +427,7 @@ function PortalProjectApiWorkspaceContent() {
             if (!ok) return;
         }
         closeAllTabs();
-    };
+    }, [editorDirty, selection, confirm, closeAllTabs]);
 
     const selectedEnv = useMemo(
         () => environments.find((e) => e.id === selectedEnvId) ?? null,
@@ -531,8 +562,34 @@ function PortalProjectApiWorkspaceContent() {
                 if (execSeqRef.current === seq) setExecuting(false);
             }
         },
-        [projectId, selectedEnv, selectedEnvId, canModifyEnv, requestDetail, collections, sessionVars, toast]
+        [projectId, actorKey, selectedEnv, selectedEnvId, canModifyEnv, requestDetail, collections, sessionVars, toast]
     );
+
+    const handleRetryBrowserDirect = useCallback(() => {
+        if (!lastExecuteArgsRef.current) return;
+        setExecutionMode('browser');
+        runExecute({ ...lastExecuteArgsRef.current, mode: 'browser' });
+    }, [setExecutionMode, runExecute]);
+
+    const handleSaveEnvVars = useCallback(
+        async (envId: string, entries: Array<{ key: string; value: string; secret?: boolean }>) => {
+            const updated = await portalApiWorkspace.patchEnvironmentVariables(projectId, envId, { set: entries });
+            setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+        },
+        [projectId],
+    );
+
+    const handleSaveLocalVars = useCallback(
+        (envId: string, entries: Array<{ key: string; value: string; secret?: boolean }>) => {
+            setLocalEnvOverridesBatch(projectId, actorKey, envId, entries);
+            setLocalVarTick((t) => t + 1);
+        },
+        [projectId, actorKey],
+    );
+
+    const handleAppendPostScript = useCallback((code: string) => {
+        setPostScriptAppend({ seq: Date.now(), code });
+    }, []);
 
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
@@ -584,7 +641,7 @@ function PortalProjectApiWorkspaceContent() {
     }
 
     return (
-        <div className={`space-y-5${isGlass ? ' portal-page' : ''}`}>
+        <div className={`space-y-5 api-workspace-shell${isGlass ? ' portal-page' : ''}`}>
             <Link href={`/portal/projects/${projectId}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-primary-600">
                 <ArrowLeft className="h-3.5 w-3.5" /> Back to Project
             </Link>
@@ -651,14 +708,14 @@ function PortalProjectApiWorkspaceContent() {
                         selectedId={selection?.id ?? null}
                         canCreateCollection={canCreateCollections}
                         canCreateDoc={canCreateDocs}
-                        onSelectCollection={(id) => guardUnsavedAndSelect({ kind: 'collection', id })}
-                        onSelectFolder={(id) => guardUnsavedAndSelect({ kind: 'folder', id })}
-                        onSelectRequest={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
-                        onSelectDoc={(id) => guardUnsavedAndSelect({ kind: 'doc', id })}
-                        onNewCollection={() => setNewColOpen(true)}
-                        onNewFolder={(collectionId, parentId) => setNewFolderTarget({ collectionId, parentId })}
-                        onNewRequest={(collectionId, folderId) => setNewReqTarget({ collectionId, folderId })}
-                        onNewDoc={() => setNewDocOpen(true)}
+                        onSelectCollection={handleSelectCollection}
+                        onSelectFolder={handleSelectFolder}
+                        onSelectRequest={handleSelectRequest}
+                        onSelectDoc={handleSelectDoc}
+                        onNewCollection={handleOpenNewCollectionModal}
+                        onNewFolder={handleOpenNewFolderModal}
+                        onNewRequest={handleOpenNewRequestModal}
+                        onNewDoc={handleOpenNewDocModal}
                         onDeleteCollection={
                             caps?.canManageCollections
                                 ? async (col) => {
@@ -711,7 +768,7 @@ function PortalProjectApiWorkspaceContent() {
                         <ApiRequestTabsBar
                             tabs={openRequestTabs}
                             selection={selection}
-                            onSelectTab={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
+                            onSelectTab={handleSelectRequest}
                             onCloseTab={handleCloseRequestTab}
                             onCloseAllTabs={handleCloseAllRequestTabs}
                         />
@@ -774,26 +831,10 @@ function PortalProjectApiWorkspaceContent() {
                                     environments={environments}
                                     canSaveToEnv={canModifyEnv}
                                     canEditRequest={hasApiAccess(foundReq.request.myAccess, 'edit')}
-                                    onSaveEnvVariables={async (envId, entries) => {
-                                        const updated = await portalApiWorkspace.patchEnvironmentVariables(
-                                            projectId,
-                                            envId,
-                                            { set: entries }
-                                        );
-                                        setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-                                    }}
-                                    onSaveLocalVariables={(envId, entries) => {
-                                        setLocalEnvOverridesBatch(projectId, actorKey, envId, entries);
-                                        setLocalVarTick((t) => t + 1);
-                                    }}
-                                    onAppendPostScript={(code) => {
-                                        setPostScriptAppend({ seq: Date.now(), code });
-                                    }}
-                                    onRetryBrowserDirect={() => {
-                                        if (!lastExecuteArgsRef.current) return;
-                                        setExecutionMode('browser');
-                                        runExecute({ ...lastExecuteArgsRef.current, mode: 'browser' });
-                                    }}
+                                    onSaveEnvVariables={handleSaveEnvVars}
+                                    onSaveLocalVariables={handleSaveLocalVars}
+                                    onAppendPostScript={handleAppendPostScript}
+                                    onRetryBrowserDirect={handleRetryBrowserDirect}
                                 />
                             </>
                         )}
