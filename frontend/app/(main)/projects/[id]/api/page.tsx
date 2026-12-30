@@ -36,7 +36,9 @@ import { Dialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
+import { useApiWorkspaceSession } from '@/hooks/useApiWorkspaceSession';
 import {
     API_IMPORT_MAX_BYTES,
     apiErrorDetails,
@@ -63,6 +65,7 @@ import {
 } from '@/lib/api/api-workspace';
 import { orchestrateApiExecution } from '@/lib/api/api-script-execution';
 import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
+import { ApiRequestTabsBar } from '@/components/api-workspace/ApiRequestTabsBar';
 import { RequestEditor, type ExecutionMode } from '@/components/api-workspace/RequestEditor';
 import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
 import { EnvironmentPanel } from '@/components/api-workspace/EnvironmentPanel';
@@ -92,8 +95,10 @@ function ProjectApiWorkspaceContent() {
     const projectId = String(params?.id || '');
     const toast = useToast();
     const { confirm } = useConfirm();
+    const { user } = useAuth();
     const { socket } = useSocket();
     const importInputRef = useRef<HTMLInputElement>(null);
+    const actorKeyHint = user?.id ? `staff:${user.id}` : null;
 
     const [activeTab, setActiveTab] = useState<PageTab>(() => resolveStaffApiTab(searchParams.get('tab')));
 
@@ -122,12 +127,39 @@ function ProjectApiWorkspaceContent() {
     const [collections, setCollections] = useState<ApiCollectionNode[]>([]);
     const [docs, setDocs] = useState<ApiDocRecord[]>([]);
     const [environments, setEnvironments] = useState<ApiEnvironmentRecord[]>([]);
-    const [selectedEnvId, setSelectedEnvId] = useState<string>('');
     const [envQuickLookOpen, setEnvQuickLookOpen] = useState(false);
 
-    // Selection + multi-request tabs
-    const [selection, setSelection] = useState<Selection>(null);
-    const [openRequestTabs, setOpenRequestTabs] = useState<Array<{ id: string; name: string; method: string }>>([]);
+    // Per-user persisted tabs, selection, active environment, execution mode & request sub-tabs
+    const loadRemoteSession = useCallback(
+        (pid: string) => apiWorkspaceApi.getSession(pid),
+        [],
+    );
+    const saveRemoteSession = useCallback(
+        (pid: string, state: any) => apiWorkspaceApi.putSession(pid, state),
+        [],
+    );
+    const {
+        selection,
+        openRequestTabs,
+        selectedEnvId,
+        executionMode,
+        requestInnerTabs,
+        hydrateAfterTreeLoad,
+        setSelection,
+        upsertTabMeta,
+        closeTab,
+        closeAllTabs,
+        removeSelectionAndTabIfDeleted,
+        setSelectedEnvId,
+        setExecutionMode,
+        setRequestInnerTab,
+    } = useApiWorkspaceSession({
+        projectId,
+        actorKeyHint,
+        deepLinkRequestId: searchParams.get('requestId'),
+        loadRemoteSession,
+        saveRemoteSession,
+    });
     const [editorDirty, setEditorDirty] = useState(false);
 
     // Active detail state
@@ -140,7 +172,6 @@ function ProjectApiWorkspaceContent() {
     const [docDetail, setDocDetail] = useState<ApiDocRecord | null>(null);
 
     // Execution state + AbortController
-    const [executionMode, setExecutionMode] = useState<ExecutionMode>('server');
     const [executing, setExecuting] = useState(false);
     const [execResult, setExecResult] = useState<ApiExecutionResult | null>(null);
     const [execError, setExecError] = useState<string | null>(null);
@@ -190,23 +221,8 @@ function ProjectApiWorkspaceContent() {
     const [shareTarget, setShareTarget] = useState<{ scope: ApiAccessScope; id: string; name: string } | null>(null);
     const [importing, setImporting] = useState(false);
 
-    // Restore persisted execution mode per project
-    useEffect(() => {
-        try {
-            const saved = localStorage.getItem(`api_exec_mode:${projectId}`);
-            if (saved === 'browser' || saved === 'server') setExecutionMode(saved);
-        } catch {
-            // ignore storage failure
-        }
-    }, [projectId]);
-
     const handleModeChange = (mode: ExecutionMode) => {
         setExecutionMode(mode);
-        try {
-            localStorage.setItem(`api_exec_mode:${projectId}`, mode);
-        } catch {
-            // ignore
-        }
     };
 
     const loadAll = useCallback(async (silent = false) => {
@@ -216,27 +232,26 @@ function ProjectApiWorkspaceContent() {
             setLoadError(null);
         }
         try {
-            const [permRes, colRes, docRes, envRes] = await Promise.all([
+            const [permRes, colRes, docRes, envRes, sessionRes] = await Promise.all([
                 apiWorkspaceApi.getMyPermissions(projectId),
                 apiWorkspaceApi.listCollections(projectId),
                 apiWorkspaceApi.listDocs(projectId),
                 apiWorkspaceApi.listEnvironments(projectId),
+                silent
+                    ? Promise.resolve(null)
+                    : apiWorkspaceApi.getSession(projectId).catch(() => ({ state: null, updatedAt: null })),
             ]);
             setCaps(permRes);
             setCollections(colRes);
             setDocs(docRes);
             setEnvironments(envRes);
-            setSelectedEnvId((prev) => {
-                if (prev && envRes.some((e) => e.id === prev)) return prev;
-                const active = envRes.find((e) => e.isActive);
-                return active?.id ?? envRes[0]?.id ?? '';
-            });
+            hydrateAfterTreeLoad(colRes, docRes, envRes, sessionRes?.state);
         } catch (err) {
             if (!silent) setLoadError(apiErrorMessage(err, 'Failed to load API workspace'));
         } finally {
             if (!silent) setLoading(false);
         }
-    }, [projectId]);
+    }, [projectId, hydrateAfterTreeLoad]);
 
     useEffect(() => {
         loadAll();
@@ -288,14 +303,17 @@ function ProjectApiWorkspaceContent() {
                 const detail = await apiWorkspaceApi.getRequest(sel.id);
                 if (!isCancelled()) {
                     setRequestDetail(detail);
-                    setOpenRequestTabs((prev) =>
-                        prev.some((t) => t.id === detail.id)
-                            ? prev.map((t) => (t.id === detail.id ? { id: detail.id, name: detail.name, method: detail.method } : t))
-                            : [...prev.slice(-9), { id: detail.id, name: detail.name, method: detail.method }]
-                    );
+                    upsertTabMeta({ id: detail.id, name: detail.name, method: detail.method });
                 }
             } catch (err) {
-                if (!isCancelled()) setRequestError(apiErrorMessage(err, 'Failed to load request'));
+                if (!isCancelled()) {
+                    const status = httpStatusOf(err);
+                    if (status === 403 || status === 404) {
+                        removeSelectionAndTabIfDeleted('request', sel.id);
+                    } else {
+                        setRequestError(apiErrorMessage(err, 'Failed to load request'));
+                    }
+                }
             } finally {
                 if (!isCancelled()) setRequestLoading(false);
             }
@@ -357,8 +375,11 @@ function ProjectApiWorkspaceContent() {
         };
     }, [selection, execResult, execError, execErrorCode, execErrorSuggestion]);
 
-    const guardUnsavedAndSelect = async (next: Selection) => {
-        if (next?.kind === selection?.kind && next?.id === selection?.id) return;
+    const guardUnsavedAndSelect = async (next: Selection, meta?: { name?: string; method?: string }) => {
+        if (next?.kind === selection?.kind && next?.id === selection?.id) {
+            if (activeTab !== 'workbench') handleTabChange('workbench');
+            return;
+        }
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
                 title: 'Unsaved changes',
@@ -369,8 +390,45 @@ function ProjectApiWorkspaceContent() {
             if (!ok) return;
             setEditorDirty(false);
         }
-        setSelection(next);
+        const resolvedMeta =
+            meta ??
+            (next?.kind === 'request'
+                ? findRequestNode(collections, next.id)?.request
+                : undefined);
+        setSelection(
+            next,
+            resolvedMeta ? { name: resolvedMeta.name, method: resolvedMeta.method } : undefined,
+        );
         if (activeTab !== 'workbench') handleTabChange('workbench');
+    };
+
+    const handleCloseRequestTab = async (tabId: string) => {
+        const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
+        if (isClosingActive && editorDirty) {
+            const ok = await confirm({
+                title: 'Unsaved changes',
+                message: 'Discard unsaved edits and close this tab?',
+                confirmText: 'Discard & Close',
+                type: 'danger',
+            });
+            if (!ok) return;
+            setEditorDirty(false);
+        }
+        closeTab(tabId);
+    };
+
+    const handleCloseAllRequestTabs = async () => {
+        if (editorDirty && selection?.kind === 'request') {
+            const ok = await confirm({
+                title: 'Unsaved changes',
+                message: 'Discard unsaved edits and close all open tabs?',
+                confirmText: 'Discard & Close All',
+                type: 'danger',
+            });
+            if (!ok) return;
+            setEditorDirty(false);
+        }
+        closeAllTabs();
     };
 
     const selectedEnv = useMemo(
@@ -510,18 +568,16 @@ function ProjectApiWorkspaceContent() {
         if (selection?.kind !== 'request') return;
         const updated = await apiWorkspaceApi.updateRequest(selection.id, input);
         setRequestDetail(updated);
-        setOpenRequestTabs((prev) =>
-            prev.map((t) => (t.id === updated.id ? { id: updated.id, name: updated.name, method: updated.method } : t))
-        );
+        upsertTabMeta({ id: updated.id, name: updated.name, method: updated.method });
         toast.success('Request saved');
         loadAll(true);
     };
 
     const handleDeleteRequest = async () => {
         if (selection?.kind !== 'request') return;
-        await apiWorkspaceApi.deleteRequest(selection.id);
-        setOpenRequestTabs((prev) => prev.filter((t) => t.id !== selection.id));
-        setSelection(null);
+        const deletedId = selection.id;
+        await apiWorkspaceApi.deleteRequest(deletedId);
+        removeSelectionAndTabIfDeleted('request', deletedId);
         setRequestDetail(null);
         toast.success('Request deleted');
         loadAll(true);
@@ -532,7 +588,7 @@ function ProjectApiWorkspaceContent() {
         const copy = await apiWorkspaceApi.duplicateRequest(selection.id);
         toast.success(`Duplicated as "${copy.name}"`);
         await loadAll(true);
-        setSelection({ kind: 'request', id: copy.id });
+        setSelection({ kind: 'request', id: copy.id }, { name: copy.name, method: copy.method });
     };
 
     const handleCopyCurl = async () => {
@@ -624,7 +680,7 @@ function ProjectApiWorkspaceContent() {
             setNewReqName('');
             toast.success('Request created');
             await loadAll(true);
-            setSelection({ kind: 'request', id: created.id });
+            setSelection({ kind: 'request', id: created.id }, { name: created.name, method: created.method });
         } catch (err) {
             toast.error(apiErrorMessage(err, 'Failed to create request'));
         }
@@ -657,7 +713,7 @@ function ProjectApiWorkspaceContent() {
             setCurlName('');
             toast.success(`Imported "${created.name}" from cURL`);
             await loadAll(true);
-            setSelection({ kind: 'request', id: created.id });
+            setSelection({ kind: 'request', id: created.id }, { name: created.name, method: created.method });
         } catch (err) {
             toast.error(apiErrorMessage(err, 'Failed to parse cURL command'));
         }
@@ -688,7 +744,7 @@ function ProjectApiWorkspaceContent() {
                 return;
             }
         }
-        if (selection?.kind === 'collection' && selection.id === col.id) setSelection(null);
+        removeSelectionAndTabIfDeleted('collection', col.id);
         toast.success('Collection deleted');
         loadAll(true);
     };
@@ -718,7 +774,7 @@ function ProjectApiWorkspaceContent() {
                 return;
             }
         }
-        if (selection?.kind === 'folder' && selection.id === folder.id) setSelection(null);
+        removeSelectionAndTabIfDeleted('folder', folder.id);
         toast.success('Folder deleted');
         loadAll(true);
     };
@@ -968,44 +1024,13 @@ function ProjectApiWorkspaceContent() {
                     />
 
                     <div className="space-y-4 min-w-0">
-                        {/* Multi-request tab strip */}
-                        {openRequestTabs.length > 0 && (
-                            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                                {openRequestTabs.map((t) => {
-                                    const active = selection?.kind === 'request' && selection.id === t.id;
-                                    return (
-                                        <div
-                                            key={t.id}
-                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs shrink-0 transition-colors ${
-                                                active
-                                                    ? 'border-[#111827] bg-[#111827] text-white font-medium shadow-sm'
-                                                    : 'border-white bg-white/80 text-slate-600 hover:bg-white'
-                                            }`}
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={() => guardUnsavedAndSelect({ kind: 'request', id: t.id })}
-                                                className="inline-flex items-center gap-1.5"
-                                            >
-                                                <span className="font-mono text-[10px] font-semibold">{t.method}</span>
-                                                <span className="max-w-[130px] truncate">{t.name}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setOpenRequestTabs((prev) => prev.filter((x) => x.id !== t.id));
-                                                    if (active) setSelection(null);
-                                                }}
-                                                aria-label={`Close tab ${t.name}`}
-                                                className={active ? 'text-slate-300 hover:text-white' : 'text-slate-400 hover:text-slate-700'}
-                                            >
-                                                <X className="h-3 w-3" />
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+                        <ApiRequestTabsBar
+                            tabs={openRequestTabs}
+                            selection={selection}
+                            onSelectTab={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
+                            onCloseTab={handleCloseRequestTab}
+                            onCloseAllTabs={handleCloseAllRequestTabs}
+                        />
 
                         {!selection && (
                             <div className="ent-card p-10 text-center space-y-3">
@@ -1047,6 +1072,8 @@ function ProjectApiWorkspaceContent() {
                                     onExecutionModeChange={handleModeChange}
                                     onCancelExecute={() => abortRef.current?.abort()}
                                     availableEnvVars={envVarMap}
+                                    initialTab={requestInnerTabs[foundReq.request.id]}
+                                    onActiveTabChange={(tab) => setRequestInnerTab(foundReq.request.id, tab)}
                                     onSave={handleSaveRequest}
                                     onExecute={(opts) => runExecute({ requestId: foundReq.request.id, ...opts })}
                                     onDuplicate={handleDuplicateRequest}
@@ -1219,7 +1246,7 @@ function ProjectApiWorkspaceContent() {
                                                                 return;
                                                             }
                                                         }
-                                                        setSelection(null);
+                                                        removeSelectionAndTabIfDeleted('doc', currentDocNode.id);
                                                         setDocDetail(null);
                                                         toast.success('Doc deleted');
                                                         loadAll(true);

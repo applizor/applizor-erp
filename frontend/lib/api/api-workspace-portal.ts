@@ -290,4 +290,11 @@ export const portalApiWorkspace = {
 
     exportCurl: (projectId: string, requestId: string): Promise<{ curl: string }> =>
         api.get(`${base(projectId)}/requests/${requestId}/curl`).then((res) => res.data),
+
+    // Per-user tab & workspace session persistence
+    getSession: (projectId: string): Promise<{ state: unknown | null; updatedAt: string | null }> =>
+        api.get(`${base(projectId)}/session`).then((res) => res.data),
+
+    putSession: (projectId: string, state: unknown): Promise<{ state: unknown; updatedAt: string }> =>
+        api.put(`${base(projectId)}/session`, { state }).then((res) => res.data),
 };

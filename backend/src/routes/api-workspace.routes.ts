@@ -178,6 +178,20 @@ projectApiCollectionRouter.put(
     staffProjectReadOrApiAccess,
     apiWorkspaceController.reorderWorkspaceItems,
 );
+projectApiCollectionRouter.get(
+    '/:id/api/session',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.getWorkspaceSession,
+);
+projectApiCollectionRouter.put(
+    '/:id/api/session',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.putWorkspaceSession,
+);
 
 // Postman import/export project-scoped paths
 projectApiCollectionRouter.post(
@@ -324,6 +338,8 @@ portalApiWorkspaceRouter.get('/history', listRequestHistory);
 portalApiWorkspaceRouter.delete('/history', clearRequestHistory);
 portalApiWorkspaceRouter.get('/search', apiWorkspaceController.searchWorkspace);
 portalApiWorkspaceRouter.put('/reorder', apiWorkspaceController.reorderWorkspaceItems);
+portalApiWorkspaceRouter.get('/session', apiWorkspaceController.getWorkspaceSession);
+portalApiWorkspaceRouter.put('/session', apiWorkspaceController.putWorkspaceSession);
 
 // Portal Settings / Pre-Creation Permissions / Batch Access Matrix (staff-controlled; read-only on portal)
 portalApiWorkspaceRouter.get('/settings', apiWorkspaceController.getWorkspaceSettings);

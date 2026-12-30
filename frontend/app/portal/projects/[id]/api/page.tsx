@@ -22,6 +22,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTheme } from '@/context/ThemeContext';
+import { getPortalActor } from '@/lib/portal-access';
+import { useApiWorkspaceSession } from '@/hooks/useApiWorkspaceSession';
 import {
     apiErrorDetails,
     apiErrorMessage,
@@ -44,6 +46,7 @@ import {
 import { portalApiWorkspace } from '@/lib/api/api-workspace-portal';
 import { orchestrateApiExecution } from '@/lib/api/api-script-execution';
 import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
+import { ApiRequestTabsBar } from '@/components/api-workspace/ApiRequestTabsBar';
 import { RequestEditor, type ExecutionMode } from '@/components/api-workspace/RequestEditor';
 import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
 import { EnvironmentPanel } from '@/components/api-workspace/EnvironmentPanel';
@@ -99,9 +102,44 @@ function PortalProjectApiWorkspaceContent() {
     const [collections, setCollections] = useState<ApiCollectionNode[]>([]);
     const [docs, setDocs] = useState<ApiDocRecord[]>([]);
     const [environments, setEnvironments] = useState<ApiEnvironmentRecord[]>([]);
-    const [selectedEnvId, setSelectedEnvId] = useState('');
 
-    const [selection, setSelection] = useState<Selection>(null);
+    const portalActorKey = useMemo(() => {
+        const actor = getPortalActor();
+        if (!actor) return null;
+        if (actor.actorType === 'client_member' && actor.memberId) return `client_member:${actor.memberId}`;
+        if (actor.clientId) return `client:${actor.clientId}`;
+        return null;
+    }, []);
+    const loadRemoteSession = useCallback(
+        (pid: string) => portalApiWorkspace.getSession(pid),
+        [],
+    );
+    const saveRemoteSession = useCallback(
+        (pid: string, state: any) => portalApiWorkspace.putSession(pid, state),
+        [],
+    );
+    const {
+        selection,
+        openRequestTabs,
+        selectedEnvId,
+        executionMode,
+        requestInnerTabs,
+        hydrateAfterTreeLoad,
+        setSelection,
+        upsertTabMeta,
+        closeTab,
+        closeAllTabs,
+        removeSelectionAndTabIfDeleted,
+        setSelectedEnvId,
+        setExecutionMode,
+        setRequestInnerTab,
+    } = useApiWorkspaceSession({
+        projectId,
+        actorKeyHint: portalActorKey,
+        deepLinkRequestId: searchParams.get('requestId'),
+        loadRemoteSession,
+        saveRemoteSession,
+    });
     const [editorDirty, setEditorDirty] = useState(false);
 
     const [requestDetail, setRequestDetail] = useState<ApiRequestDetail | null>(null);
@@ -111,7 +149,6 @@ function PortalProjectApiWorkspaceContent() {
     const [folderDetail, setFolderDetail] = useState<ApiFolderDetail | null>(null);
     const [docDetail, setDocDetail] = useState<ApiDocRecord | null>(null);
 
-    const [executionMode, setExecutionMode] = useState<ExecutionMode>('server');
     const [executing, setExecuting] = useState(false);
     const [execResult, setExecResult] = useState<ApiExecutionResult | null>(null);
     const [execError, setExecError] = useState<string | null>(null);
@@ -160,27 +197,26 @@ function PortalProjectApiWorkspaceContent() {
             setLoadError(null);
         }
         try {
-            const [permRes, colRes, docRes, envRes] = await Promise.all([
+            const [permRes, colRes, docRes, envRes, sessionRes] = await Promise.all([
                 portalApiWorkspace.getMyPermissions(projectId),
                 portalApiWorkspace.listCollections(projectId),
                 portalApiWorkspace.listDocs(projectId),
                 portalApiWorkspace.listEnvironments(projectId),
+                silent
+                    ? Promise.resolve(null)
+                    : portalApiWorkspace.getSession(projectId).catch(() => ({ state: null, updatedAt: null })),
             ]);
             setCaps(permRes);
             setCollections(colRes);
             setDocs(docRes);
             setEnvironments(envRes);
-            setSelectedEnvId((prev) => {
-                if (prev && envRes.some((e) => e.id === prev)) return prev;
-                const active = envRes.find((e) => e.isActive);
-                return active?.id ?? envRes[0]?.id ?? '';
-            });
+            hydrateAfterTreeLoad(colRes, docRes, envRes, sessionRes?.state);
         } catch (err) {
             if (!silent) setLoadError(apiErrorMessage(err, 'Failed to load API workspace'));
         } finally {
             if (!silent) setLoading(false);
         }
-    }, [projectId]);
+    }, [projectId, hydrateAfterTreeLoad]);
 
     useEffect(() => {
         loadAll();
@@ -216,9 +252,19 @@ function PortalProjectApiWorkspaceContent() {
                 setRequestError(null);
                 try {
                     const detail = await portalApiWorkspace.getRequest(projectId, selection.id);
-                    if (!cancelled) setRequestDetail(detail);
+                    if (!cancelled) {
+                        setRequestDetail(detail);
+                        upsertTabMeta({ id: detail.id, name: detail.name, method: detail.method });
+                    }
                 } catch (err) {
-                    if (!cancelled) setRequestError(apiErrorMessage(err, 'Failed to load request'));
+                    if (!cancelled) {
+                        const status = httpStatusOf(err);
+                        if (status === 403 || status === 404) {
+                            removeSelectionAndTabIfDeleted('request', selection.id);
+                        } else {
+                            setRequestError(apiErrorMessage(err, 'Failed to load request'));
+                        }
+                    }
                 } finally {
                     if (!cancelled) setRequestLoading(false);
                 }
@@ -248,7 +294,7 @@ function PortalProjectApiWorkspaceContent() {
         return () => {
             cancelled = true;
         };
-    }, [projectId, selection]);
+    }, [projectId, selection, upsertTabMeta, removeSelectionAndTabIfDeleted]);
 
     useEffect(() => {
         if (selection?.kind === 'request') {
@@ -276,7 +322,11 @@ function PortalProjectApiWorkspaceContent() {
         };
     }, [selection, execResult, execError, execErrorCode, execErrorSuggestion]);
 
-    const guardUnsavedAndSelect = async (next: Selection) => {
+    const guardUnsavedAndSelect = async (next: Selection, meta?: { name?: string; method?: string }) => {
+        if (next?.kind === selection?.kind && next?.id === selection?.id) {
+            if (activeTab !== 'workbench') handleTabChange('workbench');
+            return;
+        }
         if (editorDirty && selection?.kind === 'request') {
             const ok = await confirm({
                 title: 'Unsaved changes',
@@ -287,8 +337,45 @@ function PortalProjectApiWorkspaceContent() {
             if (!ok) return;
             setEditorDirty(false);
         }
-        setSelection(next);
+        const resolvedMeta =
+            meta ??
+            (next?.kind === 'request'
+                ? findRequestNode(collections, next.id)?.request
+                : undefined);
+        setSelection(
+            next,
+            resolvedMeta ? { name: resolvedMeta.name, method: resolvedMeta.method } : undefined,
+        );
         if (activeTab !== 'workbench') handleTabChange('workbench');
+    };
+
+    const handleCloseRequestTab = async (tabId: string) => {
+        const isClosingActive = selection?.kind === 'request' && selection.id === tabId;
+        if (isClosingActive && editorDirty) {
+            const ok = await confirm({
+                title: 'Unsaved changes',
+                message: 'Discard unsaved edits and close this tab?',
+                confirmText: 'Discard & Close',
+                type: 'danger',
+            });
+            if (!ok) return;
+            setEditorDirty(false);
+        }
+        closeTab(tabId);
+    };
+
+    const handleCloseAllRequestTabs = async () => {
+        if (editorDirty && selection?.kind === 'request') {
+            const ok = await confirm({
+                title: 'Unsaved changes',
+                message: 'Discard unsaved edits and close all open tabs?',
+                confirmText: 'Discard & Close All',
+                type: 'danger',
+            });
+            if (!ok) return;
+            setEditorDirty(false);
+        }
+        closeAllTabs();
     };
 
     const selectedEnv = useMemo(
@@ -545,7 +632,7 @@ function PortalProjectApiWorkspaceContent() {
                                               return;
                                           }
                                       }
-                                      if (selection?.kind === 'collection' && selection.id === col.id) setSelection(null);
+                                      removeSelectionAndTabIfDeleted('collection', col.id);
                                       toast.success('Collection deleted');
                                       loadAll(true);
                                   }
@@ -570,13 +657,21 @@ function PortalProjectApiWorkspaceContent() {
                                     return;
                                 }
                             }
-                            if (selection?.kind === 'folder' && selection.id === folder.id) setSelection(null);
+                            removeSelectionAndTabIfDeleted('folder', folder.id);
                             toast.success('Folder deleted');
                             loadAll(true);
                         }}
                     />
 
                     <div className="space-y-4 min-w-0">
+                        <ApiRequestTabsBar
+                            tabs={openRequestTabs}
+                            selection={selection}
+                            onSelectTab={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
+                            onCloseTab={handleCloseRequestTab}
+                            onCloseAllTabs={handleCloseAllRequestTabs}
+                        />
+
                         {!selection && (
                             <div className="ent-card p-10 text-center text-xs text-slate-500">
                                 Select a request, folder, or documentation page from the left explorer.
@@ -596,9 +691,12 @@ function PortalProjectApiWorkspaceContent() {
                                     onExecutionModeChange={setExecutionMode}
                                     onCancelExecute={() => abortRef.current?.abort()}
                                     availableEnvVars={envVarMap}
+                                    initialTab={requestInnerTabs[foundReq.request.id]}
+                                    onActiveTabChange={(tab) => setRequestInnerTab(foundReq.request.id, tab)}
                                     onSave={async (input: ApiRequestInput) => {
                                         const updated = await portalApiWorkspace.updateRequest(projectId, foundReq.request.id, input);
                                         setRequestDetail(updated);
+                                        upsertTabMeta({ id: updated.id, name: updated.name, method: updated.method });
                                         toast.success('Request saved');
                                         loadAll(true);
                                     }}
@@ -607,7 +705,8 @@ function PortalProjectApiWorkspaceContent() {
                                         hasApiAccess(foundReq.request.myAccess, 'edit')
                                             ? async () => {
                                                   await portalApiWorkspace.deleteRequest(projectId, foundReq.request.id);
-                                                  setSelection(null);
+                                                  removeSelectionAndTabIfDeleted('request', foundReq.request.id);
+                                                  setRequestDetail(null);
                                                   toast.success('Request deleted');
                                                   loadAll(true);
                                               }
@@ -722,7 +821,7 @@ function PortalProjectApiWorkspaceContent() {
                                                         return;
                                                     }
                                                 }
-                                                setSelection(null);
+                                                removeSelectionAndTabIfDeleted('doc', docDetail.id);
                                                 setDocDetail(null);
                                                 loadAll(true);
                                             }}
@@ -862,11 +961,12 @@ function PortalProjectApiWorkspaceContent() {
                         e.preventDefault();
                         if (!newReqTarget || !newReqName.trim()) return;
                         try {
-                            await portalApiWorkspace.createRequest(projectId, newReqTarget.collectionId, { name: newReqName.trim(), folderId: newReqTarget.folderId, method: newReqMethod, url: newReqUrl });
+                            const created = await portalApiWorkspace.createRequest(projectId, newReqTarget.collectionId, { name: newReqName.trim(), folderId: newReqTarget.folderId, method: newReqMethod, url: newReqUrl });
                             setNewReqTarget(null);
                             setNewReqName('');
                             toast.success('Request created');
-                            loadAll(true);
+                            await loadAll(true);
+                            setSelection({ kind: 'request', id: created.id }, { name: created.name, method: created.method });
                         } catch (err) {
                             toast.error(apiErrorMessage(err, 'Failed to create request'));
                         }
@@ -915,11 +1015,12 @@ function PortalProjectApiWorkspaceContent() {
                         e.preventDefault();
                         if (!newDocTitle.trim()) return;
                         try {
-                            await portalApiWorkspace.createDoc(projectId, { title: newDocTitle.trim(), content: '' });
+                            const created = await portalApiWorkspace.createDoc(projectId, { title: newDocTitle.trim(), content: '' });
                             setNewDocOpen(false);
                             setNewDocTitle('');
                             toast.success('Doc created');
-                            loadAll(true);
+                            await loadAll(true);
+                            setSelection({ kind: 'doc', id: created.id });
                         } catch (err) {
                             toast.error(apiErrorMessage(err, 'Failed to create doc'));
                         }

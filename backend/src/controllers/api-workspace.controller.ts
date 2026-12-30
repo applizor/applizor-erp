@@ -3807,3 +3807,153 @@ export const revokeDocAccess = async (req: ApiWorkspaceRequest, res: Response) =
         errorResponse(res, error);
     }
 };
+
+// ---------------------------------------------------------------------------
+// Per-User Workspace Tab Session Persistence (Workbench tabs, active item, env)
+// ---------------------------------------------------------------------------
+
+const SESSION_INNER_TABS = new Set([
+    'params',
+    'headers',
+    'body',
+    'auth',
+    'scripts',
+    'docs',
+    'examples',
+    'settings',
+]);
+const SESSION_SELECTION_KINDS = new Set(['collection', 'folder', 'request', 'doc']);
+
+function sessionActorKey(actor: ApiActor): string {
+    return `${actor.kind}:${actorSubjectId(actor)}`;
+}
+
+function isMissingSessionTableError(err: unknown): boolean {
+    const code = (err as any)?.code;
+    const msg = String((err as any)?.message ?? '');
+    return code === 'P2021' || msg.includes('ApiWorkspaceUserSession');
+}
+
+function sanitizeWorkspaceSessionState(raw: unknown): Record<string, unknown> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new WorkspaceValidationError('session state must be an object');
+    }
+    const obj = raw as Record<string, unknown>;
+
+    const openRequestTabs: Array<{ id: string; name: string; method: string }> = [];
+    if (Array.isArray(obj.openRequestTabs)) {
+        const seen = new Set<string>();
+        for (const item of obj.openRequestTabs.slice(0, 25)) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+            const rec = item as Record<string, unknown>;
+            const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+            if (!id || id.length > 128 || seen.has(id)) continue;
+            seen.add(id);
+            const rawName = typeof rec.name === 'string' ? rec.name.trim() : 'Request';
+            const rawMethod = typeof rec.method === 'string' ? rec.method.toUpperCase().trim() : 'GET';
+            openRequestTabs.push({
+                id,
+                name: rawName.slice(0, 200) || 'Request',
+                method: rawMethod.slice(0, 16) || 'GET',
+            });
+        }
+    }
+
+    let selection: { kind: string; id: string } | null = null;
+    if (obj.selection && typeof obj.selection === 'object' && !Array.isArray(obj.selection)) {
+        const sel = obj.selection as Record<string, unknown>;
+        const kind = typeof sel.kind === 'string' ? sel.kind : '';
+        const id = typeof sel.id === 'string' ? sel.id.trim() : '';
+        if (SESSION_SELECTION_KINDS.has(kind) && id && id.length <= 128) {
+            selection = { kind, id };
+        }
+    }
+
+    const selectedEnvId =
+        typeof obj.selectedEnvId === 'string' && obj.selectedEnvId.trim()
+            ? obj.selectedEnvId.trim().slice(0, 128)
+            : '';
+
+    const executionMode =
+        obj.executionMode === 'browser' || obj.executionMode === 'server' ? obj.executionMode : undefined;
+
+    const requestInnerTabs: Record<string, string> = {};
+    if (obj.requestInnerTabs && typeof obj.requestInnerTabs === 'object' && !Array.isArray(obj.requestInnerTabs)) {
+        for (const [k, v] of Object.entries(obj.requestInnerTabs as Record<string, unknown>).slice(0, 40)) {
+            if (!k || k.length > 128 || isUnsafeKey(k)) continue;
+            if (typeof v === 'string' && SESSION_INNER_TABS.has(v)) {
+                requestInnerTabs[k] = v;
+            }
+        }
+    }
+
+    const updatedAt =
+        typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
+            ? obj.updatedAt
+            : Date.now();
+
+    return {
+        openRequestTabs,
+        selection,
+        ...(selectedEnvId ? { selectedEnvId } : {}),
+        ...(executionMode ? { executionMode } : {}),
+        ...(Object.keys(requestInnerTabs).length > 0 ? { requestInnerTabs } : {}),
+        updatedAt,
+    };
+}
+
+export const getWorkspaceSession = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = getParamProjectId(req);
+        if (!projectId) throw new WorkspaceValidationError('projectId is required');
+        await assertProjectApiActor(actor, projectId);
+
+        const actorKey = sessionActorKey(actor);
+        try {
+            const row = await prisma.apiWorkspaceUserSession.findUnique({
+                where: { projectId_actorKey: { projectId, actorKey } },
+                select: { state: true, updatedAt: true },
+            });
+            res.json({ state: row?.state ?? null, updatedAt: row?.updatedAt ?? null });
+        } catch (err) {
+            if (isMissingSessionTableError(err)) {
+                res.json({ state: null, updatedAt: null });
+                return;
+            }
+            throw err;
+        }
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const putWorkspaceSession = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = getParamProjectId(req);
+        if (!projectId) throw new WorkspaceValidationError('projectId is required');
+        await assertProjectApiActor(actor, projectId);
+
+        const state = sanitizeWorkspaceSessionState(req.body?.state ?? req.body);
+        const actorKey = sessionActorKey(actor);
+
+        try {
+            const row = await prisma.apiWorkspaceUserSession.upsert({
+                where: { projectId_actorKey: { projectId, actorKey } },
+                create: { projectId, actorKey, state: state as any },
+                update: { state: state as any },
+                select: { state: true, updatedAt: true },
+            });
+            res.json({ state: row.state, updatedAt: row.updatedAt });
+        } catch (err) {
+            if (isMissingSessionTableError(err)) {
+                res.json({ state, updatedAt: new Date().toISOString() });
+                return;
+            }
+            throw err;
+        }
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};

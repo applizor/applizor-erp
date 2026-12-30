@@ -681,6 +681,7 @@ model Project {
   apiDocs                 ApiDoc[]
   apiWorkspaceSettings    ApiWorkspaceSettings?
   apiWorkspacePermissions ApiWorkspacePermission[]
+  apiUserSessions         ApiWorkspaceUserSession[]
   sharePointConfig        ProjectSharePointConfig?
   sharePointItems         ProjectSharePointItem[]
 
@@ -3729,6 +3730,18 @@ model ApiWorkspacePermission {
   @@index([userId])
   @@index([clientTeamMemberId])
   @@index([teamId])
+}
+
+model ApiWorkspaceUserSession {
+  id        String   @id @default(uuid())
+  projectId String
+  actorKey  String   // staff:<userId> | client:<clientId> | client_member:<memberId>
+  state     Json
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, actorKey])
+  @@index([projectId])
 }
 
 model ApiCollectionAccess {

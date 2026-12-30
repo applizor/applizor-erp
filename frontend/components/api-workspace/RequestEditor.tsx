@@ -208,6 +208,8 @@ export interface RequestEditorProps {
     onExecutionModeChange?: (mode: ExecutionMode) => void;
     onCancelExecute?: () => void;
     availableEnvVars?: Record<string, string>;
+    initialTab?: EditorTab;
+    onActiveTabChange?: (tab: EditorTab) => void;
     onSave: (input: ApiRequestInput) => Promise<void>;
     onExecute: (options: {
         method: string;
@@ -361,6 +363,8 @@ export function RequestEditor({
     onExecutionModeChange,
     onCancelExecute,
     availableEnvVars = {},
+    initialTab,
+    onActiveTabChange,
     onSave,
     onExecute,
     onDuplicate,
@@ -377,7 +381,14 @@ export function RequestEditor({
     const canEditParamsForRun = canEdit || canExecute;
     const canDelete = hasApiAccess(myAccess, 'manage');
 
-    const [activeTab, setActiveTab] = useState<EditorTab>('params');
+    const [activeTab, setActiveTabState] = useState<EditorTab>(initialTab ?? 'params');
+    const setActiveTab = useCallback(
+        (nextTab: EditorTab) => {
+            setActiveTabState(nextTab);
+            onActiveTabChange?.(nextTab);
+        },
+        [onActiveTabChange],
+    );
     const [name, setName] = useState(summary.name);
     const [method, setMethod] = useState(summary.method);
     const [url, setUrl] = useState(summary.url ?? '');
@@ -452,14 +463,20 @@ export function RequestEditor({
         const nextId = detail?.id ?? summary.id;
         if (nextId !== loadedIdRef.current) {
             hydrate(detail, summary);
+            setActiveTabState(initialTab ?? 'params');
         } else if (!dirty && detail && detail.version !== loadedVersionRef.current) {
             hydrate(detail, summary);
         }
-    }, [detail, summary, dirty, hydrate]);
+    }, [detail, summary, dirty, hydrate, initialTab]);
 
+    // Keep restored inner tab if initialTab finishes hydrating after mount
+    const prevInitialTabRef = useRef<EditorTab | undefined>(initialTab);
     useEffect(() => {
-        onDirtyChange?.(dirty);
-    }, [dirty, onDirtyChange]);
+        if (initialTab && initialTab !== prevInitialTabRef.current) {
+            prevInitialTabRef.current = initialTab;
+            setActiveTabState(initialTab);
+        }
+    }, [initialTab]);
 
     const lastAppendSeqRef = useRef<number>(0);
     useEffect(() => {
@@ -473,7 +490,7 @@ export function RequestEditor({
         });
         setActiveTab('scripts');
         setDirty(true);
-    }, [externalPostScriptAppend, canEdit]);
+    }, [externalPostScriptAppend, canEdit, setActiveTab]);
 
     // Protect browser reload / tab close when unsaved
     useEffect(() => {

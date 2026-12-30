@@ -980,6 +980,13 @@ export const apiWorkspaceApi = {
             .put(`/projects/${projectId}/api/reorder`, { entity, items, collectionId })
             .then((res) => res.data),
 
+    // Per-user tab & workspace session persistence
+    getSession: (projectId: string): Promise<{ state: unknown | null; updatedAt: string | null }> =>
+        api.get(`/projects/${projectId}/api/session`).then((res) => res.data),
+
+    putSession: (projectId: string, state: unknown): Promise<{ state: unknown; updatedAt: string }> =>
+        api.put(`/projects/${projectId}/api/session`, { state }).then((res) => res.data),
+
     // Execution (passes environmentId + supports AbortSignal!)
     execute: (input: ApiExecuteInput, signal?: AbortSignal): Promise<ApiExecutionResult> =>
         api.post('/api-workspace/execute', input, { signal }).then((res) => res.data),

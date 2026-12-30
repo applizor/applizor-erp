@@ -11,7 +11,7 @@
  * - Keyboard navigation support + readable `text-xs` typography!
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     ChevronDown,
     ChevronRight,
@@ -199,6 +199,37 @@ export interface ApiTreePanelProps {
     onShareNode?: (scope: 'collections' | 'folders' | 'docs', id: string, name: string) => void;
 }
 
+function collectAncestorIdsForSelection(
+    collections: ApiCollectionNode[],
+    selectedKind: 'collection' | 'folder' | 'request' | 'doc' | null,
+    selectedId: string | null
+): string[] {
+    if (!selectedId || !selectedKind || selectedKind === 'doc') return [];
+
+    const findInFolders = (folders: ApiTreeFolder[], ancestors: string[]): string[] | null => {
+        for (const f of folders) {
+            const nextAncestors = [...ancestors, f.id];
+            if (selectedKind === 'folder' && f.id === selectedId) return nextAncestors;
+            if (selectedKind === 'request' && (f.requests ?? []).some((r) => r.id === selectedId)) {
+                return nextAncestors;
+            }
+            const nested = findInFolders(f.folders ?? [], nextAncestors);
+            if (nested) return nested;
+        }
+        return null;
+    };
+
+    for (const c of collections) {
+        if (selectedKind === 'collection' && c.id === selectedId) return [c.id];
+        if (selectedKind === 'request' && (c.requests ?? []).some((r) => r.id === selectedId)) {
+            return [c.id];
+        }
+        const nested = findInFolders(c.folders ?? [], [c.id]);
+        if (nested) return nested;
+    }
+    return [];
+}
+
 export function ApiTreePanel({
     collections,
     docs,
@@ -225,6 +256,18 @@ export function ApiTreePanel({
     const [search, setSearch] = useState('');
     const [expanded, setExpanded] = useState<Set<string>>(() => new Set(collections.map((c) => c.id)));
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+    // Auto-expand ancestors when a saved selection is restored or switched externally (e.g. reload / deep-link)
+    useEffect(() => {
+        const ancestors = collectAncestorIdsForSelection(collections, selectedKind, selectedId);
+        if (ancestors.length === 0) return;
+        setExpanded((prev) => {
+            if (ancestors.every((id) => prev.has(id))) return prev;
+            const next = new Set(prev);
+            for (const id of ancestors) next.add(id);
+            return next;
+        });
+    }, [collections, selectedKind, selectedId]);
 
     const q = search.trim().toLowerCase();
     const visibleCollections = useMemo(() => filterTree(collections, q), [collections, q]);
