@@ -182,7 +182,7 @@ export default function PortalNotificationCenter() {
                 aria-expanded={isOpen}
                 aria-controls="portal-notifications-panel"
                 aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                className="relative flex items-center justify-center w-8 h-8 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30"
+                className="relative flex items-center justify-center w-8 h-8 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30"
             >
                 <Bell size={18} aria-hidden="true" />
                 {unreadCount > 0 && (
@@ -251,12 +251,12 @@ export default function PortalNotificationCenter() {
                             </div>
                         ) : (
                             <ul className="divide-y divide-slate-50">
-                                {notifications.map((notification) => (
+                                {notifications.map((notification, idx) => (
                                     <li key={notification.id}>
                                         <button
                                             type="button"
                                             onClick={() => handleNotificationClick(notification)}
-                                            className={`w-full text-left p-3 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${!notification.isRead ? 'bg-primary-50/40' : ''}`}
+                                            className={`w-full text-left p-3 hover:bg-slate-50 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${!notification.isRead ? 'bg-primary-50/40' : ''} ${idx < 3 ? 'animate-fade-in-down' : ''}`}
                                         >
                                             <div className="flex items-start justify-between gap-2 mb-0.5">
                                                 <span className="flex items-center gap-1.5 min-w-0">

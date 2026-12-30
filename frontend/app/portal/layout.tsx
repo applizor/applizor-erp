@@ -18,6 +18,7 @@ import {
     Cloud,
     Menu,
     X,
+    ChevronLeft,
     ChevronRight,
     Sun,
     Moon,
@@ -121,6 +122,27 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     const [user, setUser] = useState<any>(null);
     const [authChecked, setAuthChecked] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [isCollapsed, setIsCollapsed] = useState(false);
+    const [isHovered, setIsHovered] = useState(false);
+
+    useEffect(() => {
+        if (localStorage.getItem('portal_sidebar_is_collapsed') === 'true') {
+            setIsCollapsed(true);
+        }
+    }, []);
+
+    const toggleSidebar = () => {
+        const next = !isCollapsed;
+        setIsCollapsed(next);
+        if (next) setIsHovered(false);
+        localStorage.setItem('portal_sidebar_is_collapsed', String(next));
+    };
+
+    // Desktop: pinned collapse = 60px icon rail; hovering it expands as an
+    // overlay without shifting content (same as main ERP Sidebar). The open
+    // mobile drawer always shows full labels via `isSidebarOpen`.
+    const isExpanded = !isCollapsed || isHovered || isSidebarOpen;
+
     const syncedTokenRef = useRef<string | null>(null);
     const isPublicAuthPath = PUBLIC_AUTH_PATHS.includes(pathname);
 
@@ -264,6 +286,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
     const mainClient = useMemo(() => checkIsMainClient(user), [user]);
     const breadcrumbs = useMemo(() => getBreadcrumbs(pathname), [pathname]);
+    // Keep portal project headers steady across sibling sub-pages (same as main layout).
+    const portalRouteKey = (pathname ?? '').replace(/^(\/portal\/projects\/[^/]+)\/.*$/, '$1');
 
     if (isPublicAuthPath) {
         return <>{children}</>;
@@ -328,20 +352,27 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             {/* Integrated Light-Glass Sidebar */}
             <aside
                 className={`
-                    fixed inset-y-0 left-0 w-[244px] max-w-[85vw] z-40 flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+                    fixed inset-y-0 left-0 ${isExpanded ? 'w-[244px]' : 'w-[60px]'} max-w-[85vw] flex flex-col transition-[width,transform,box-shadow,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]
+                    ${isCollapsed && isHovered ? 'z-50' : 'z-40'}
                     md:translate-x-0
                     ${isSidebarOpen ? `translate-x-0 shadow-2xl ${isDarkGlass ? 'bg-[#0b1324]/[0.98]' : 'bg-white/[0.96]'}` : '-translate-x-full'}
                     ${isGlass
-                        ? `glass-sidebar border-r ${isDarkGlass ? 'border-white/10' : 'border-white/75'}`
-                        : 'md:bg-white/[0.58] border-r border-white/75 text-[#334155]'}
+                        ? `glass-sidebar border-r ${isDarkGlass ? 'border-white/10' : 'border-white/75'} ${isCollapsed && isHovered ? 'shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22),1px_0_0_rgba(15,23,42,0.06)]' : ''}`
+                        : isCollapsed && isHovered
+                            ? 'bg-white/[0.97] border-r shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22),1px_0_0_rgba(15,23,42,0.06)] text-[#334155]'
+                            : 'md:bg-white/[0.58] border-r border-white/75 text-[#334155]'}
                 `}
+                onMouseEnter={() => { if (isCollapsed) setIsHovered(true); }}
+                onMouseLeave={() => setIsHovered(false)}
                 aria-label="Workspace portal navigation"
             >
                 {/* Brand Header */}
-                <div className="h-14 flex items-center justify-between px-4 gap-2.5 shrink-0">
+                <div className={`h-14 flex items-center gap-2.5 shrink-0 ${isExpanded ? 'justify-between px-4' : 'justify-center px-2'}`}>
                     <Link
                         href="/portal/dashboard"
                         onClick={() => setIsSidebarOpen(false)}
+                        aria-label={!isExpanded ? (user?.companyName || 'Workspace') : undefined}
+                        title={!isExpanded ? (user?.companyName || 'Workspace') : undefined}
                         className="flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 rounded-lg"
                     >
                         {user?.companyName ? (
@@ -358,25 +389,48 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                         ) : (
                             <ApplizorMark size="sm" dark={isDarkGlass} />
                         )}
-                        <div className="min-w-0">
-                            <h1 className={`text-[14px] font-semibold tracking-[-0.02em] leading-tight truncate ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>
-                                {user?.companyName || 'Workspace'}
-                            </h1>
-                            <p className={`text-[11px] font-normal leading-tight truncate ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Project Portal</p>
-                        </div>
+                        {isExpanded && (
+                            <div className="min-w-0">
+                                <h1 className={`text-[14px] font-semibold tracking-[-0.02em] leading-tight truncate ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>
+                                    {user?.companyName || 'Workspace'}
+                                </h1>
+                                <p className={`text-[11px] font-normal leading-tight truncate ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Project Portal</p>
+                            </div>
+                        )}
                     </Link>
-                    <button
-                        type="button"
-                        onClick={() => setIsSidebarOpen(false)}
-                        aria-label="Close navigation menu"
-                        className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
-                    >
-                        <X size={18} aria-hidden="true" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {isExpanded && (
+                            <button
+                                type="button"
+                                onClick={toggleSidebar}
+                                aria-label={isCollapsed ? 'Pin sidebar open' : 'Collapse sidebar'}
+                                title={isCollapsed ? 'Pin sidebar open' : 'Collapse to icon rail'}
+                                className={`hidden md:inline-flex w-6 h-6 items-center justify-center rounded-lg border transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 ${
+                                    isDarkGlass
+                                        ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white'
+                                        : 'border-slate-900/[0.07] bg-white/75 text-[#64748b] hover:bg-white hover:text-[#0f172a]'
+                                }`}
+                            >
+                                <ChevronLeft size={13} aria-hidden="true" />
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setIsSidebarOpen(false)}
+                            aria-label="Close navigation menu"
+                            className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
+                        >
+                            <X size={18} aria-hidden="true" />
+                        </button>
+                    </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-3 py-2 no-scrollbar">
-                    <p className={`px-2.5 pb-1.5 text-[11px] font-medium ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Workspace</p>
+                    {isExpanded ? (
+                        <p className={`px-2.5 pb-1.5 text-[11px] font-medium ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Workspace</p>
+                    ) : (
+                        <div className={`h-px mx-2 my-1.5 ${isDarkGlass ? 'bg-white/10' : 'bg-slate-900/[0.07]'}`} title="Workspace" aria-hidden="true" />
+                    )}
                     <nav className="space-y-0.5">
                         {menuItems.map((item) => {
                             const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -387,8 +441,11 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                                     href={item.href}
                                     onClick={() => setIsSidebarOpen(false)}
                                     aria-current={isActive ? 'page' : undefined}
+                                    title={!isExpanded ? item.name : undefined}
+                                    aria-label={!isExpanded ? item.name : undefined}
                                     className={`
-                                        group flex items-center px-2.5 py-2 text-[13px] rounded-lg transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] relative min-h-[36px]
+                                        group flex items-center text-[13px] rounded-lg transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] relative
+                                        ${!isExpanded ? 'w-9 h-9 mx-auto justify-center p-0' : 'min-h-[36px] px-2.5 py-2'}
                                         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20
                                         ${isActive
                                             ? isDarkGlass
@@ -400,15 +457,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                                     `}
                                 >
                                     <Icon
-                                        className={`mr-2.5 h-[15px] w-[15px] shrink-0 ${
+                                        className={`${isExpanded ? 'mr-2.5 ' : ''}h-[15px] w-[15px] shrink-0 ${
                                             isActive
                                                 ? isDarkGlass ? 'text-white' : 'text-[#111827]'
                                                 : isDarkGlass ? 'text-slate-400 group-hover:text-white' : 'text-[#64748b] group-hover:text-[#0f172a]'
                                         }`}
                                         aria-hidden="true"
                                     />
-                                    <span className="truncate flex-1">{item.name}</span>
-                                    {isActive && !isDarkGlass && (
+                                    {isExpanded && <span className="truncate flex-1">{item.name}</span>}
+                                    {isExpanded && isActive && !isDarkGlass && (
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#111827] shrink-0 ml-1.5" aria-hidden="true" />
                                     )}
                                 </Link>
@@ -418,36 +475,62 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                 </div>
 
                 <div className="p-3 shrink-0 space-y-2 border-t border-slate-900/[0.06]">
-                    <div className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl border ${
-                        isDarkGlass
-                            ? 'bg-white/[0.08] border-white/10'
-                            : 'bg-white/80 border-white/95 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.07)]'
-                    }`}>
+                    {!isExpanded && (
+                        <button
+                            type="button"
+                            onClick={toggleSidebar}
+                            aria-label="Expand sidebar"
+                            title="Expand sidebar"
+                            className={`hidden md:flex w-9 h-9 mx-auto items-center justify-center rounded-lg border transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 ${
+                                isDarkGlass
+                                    ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
+                                    : 'bg-white/80 border-white text-[#0f172a] shadow-[0_2px_8px_-3px_rgba(15,23,42,0.12)] hover:bg-white'
+                            }`}
+                        >
+                            <ChevronRight size={15} aria-hidden="true" />
+                        </button>
+                    )}
+                    <div
+                        title={!isExpanded ? `${user?.name || 'Client'}${user?.email ? ` (${user.email})` : ''}` : undefined}
+                        className={`flex items-center rounded-xl border ${
+                            !isExpanded ? 'justify-center px-0 py-2' : 'gap-2.5 px-2.5 py-2'
+                        } ${
+                            isDarkGlass
+                                ? 'bg-white/[0.08] border-white/10'
+                                : 'bg-white/80 border-white/95 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.07)]'
+                        }`}
+                    >
                         <div className="w-8 h-8 rounded-full bg-[#111827] flex items-center justify-center text-white font-semibold text-xs shrink-0">
                             {avatarInitial}
                         </div>
-                        <div className="flex-1 min-w-0">
-                            <p className={`text-[12.5px] font-medium truncate leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>{user?.name || 'Client'}</p>
-                            <p className={`text-[11px] truncate leading-tight mt-0.5 ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>{user?.email}</p>
-                        </div>
+                        {isExpanded && (
+                            <div className="flex-1 min-w-0">
+                                <p className={`text-[12.5px] font-medium truncate leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>{user?.name || 'Client'}</p>
+                                <p className={`text-[11px] truncate leading-tight mt-0.5 ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>{user?.email}</p>
+                            </div>
+                        )}
                     </div>
                     <button
                         type="button"
                         onClick={handleLogout}
-                        className={`w-full flex items-center justify-center px-3 py-1.5 text-[12px] font-medium rounded-lg transition-colors border min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35 ${
+                        aria-label={!isExpanded ? 'Sign out' : undefined}
+                        title={!isExpanded ? 'Sign out' : undefined}
+                        className={`flex items-center justify-center text-[12px] font-medium rounded-lg transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35 ${
+                            !isExpanded ? 'w-9 h-9 mx-auto p-0' : 'w-full px-3 py-1.5 min-h-[34px]'
+                        } ${
                             isDarkGlass
                                 ? 'text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/25'
                                 : 'text-[#be123c] bg-[#fdecec]/90 hover:bg-[#fbdada] border-white'
                         }`}
                     >
-                        <LogOut size={13} className="mr-1.5" aria-hidden="true" />
-                        Sign out
+                        <LogOut size={13} className={isExpanded ? 'mr-1.5' : undefined} aria-hidden="true" />
+                        {isExpanded && 'Sign out'}
                     </button>
                 </div>
             </aside>
 
             {/* Main Content */}
-            <div className="flex-1 md:ml-[244px] min-h-screen flex flex-col min-w-0">
+            <div className={`flex-1 ${isCollapsed ? 'md:ml-[60px]' : 'md:ml-[244px]'} transition-[margin] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] min-h-screen flex flex-col min-w-0`}>
                 <header
                     className={`h-14 sticky top-0 z-40 flex items-center justify-between gap-2 px-4 sm:px-6 ${
                         isGlass ? 'glass-header' : 'app-header'
@@ -512,7 +595,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                 </header>
 
                 <main className="app-main flex-1 px-3 pt-4 pb-6 md:px-6 md:pt-4 md:pb-8 max-w-[1640px] mx-auto w-full min-w-0">
-                    <RouteTransition>{children}</RouteTransition>
+                    <RouteTransition routeKey={portalRouteKey}>{children}</RouteTransition>
                 </main>
             </div>
         </div>
