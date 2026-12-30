@@ -1304,7 +1304,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     }, []);
 
     return (
-        <div className={`${projectId ? 'min-h-[480px] h-[calc(100vh-248px)]' : 'h-[calc(100vh-140px)]'} flex flex-col space-y-3`}>
+        <div className={`${projectId ? 'lg:min-h-[520px] lg:h-[calc(100vh-248px)]' : 'lg:min-h-[540px] lg:h-[calc(100vh-140px)]'} flex flex-col space-y-3`}>
             {title && (
                 <PageHeader
                     title={title}
@@ -1581,7 +1581,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     aria-label="Loading workflow statuses"
                 >
                     {LEGACY_COLUMN_IDS.map((id) => (
-                        <div key={id} className={`kanban-column flex-shrink-0 w-80 flex flex-col gap-3 rounded-xl bg-white/55 border border-slate-900/[0.08] p-4${isGlass ? ' glass-panel' : ''}`}>
+                        <div key={id} className={`kanban-column flex-shrink-0 w-[84vw] sm:w-80 flex flex-col min-h-[340px] max-h-[65vh] lg:min-h-0 lg:max-h-none lg:h-full gap-3 rounded-xl bg-white/55 border border-slate-900/[0.08] p-4${isGlass ? ' glass-panel' : ''}`}>
                             <div className="h-4 w-24 shimmer rounded" aria-hidden="true" />
                             <TaskCardSkeleton />
                             <TaskCardSkeleton />
@@ -1634,7 +1634,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                 <section
                                     key={colId}
                                     aria-label={colDef.title}
-                                    className={`kanban-column flex-shrink-0 w-80 flex flex-col h-full rounded-xl border border-white/85 ${pastelCol}${isGlass ? ' glass-panel' : ''}`}
+                                    className={`kanban-column flex-shrink-0 w-[84vw] sm:w-80 flex flex-col min-h-[340px] max-h-[65vh] lg:min-h-0 lg:max-h-none lg:h-full rounded-xl border border-white/85 ${pastelCol}${isGlass ? ' glass-panel' : ''}`}
                                 >
                                     <div className="px-4 py-3 flex justify-between items-center rounded-t-xl">
                                         <div className="flex items-center gap-2 min-w-0">
@@ -1748,8 +1748,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     </KanbanBoardScroller>
                 </DragDropContext>
             ) : (
-                <div className="flex-1 flex flex-col min-h-0 ent-card overflow-hidden">
-                    <div className="flex-1 overflow-auto">
+                <div className="lg:flex-1 flex flex-col lg:min-h-0 ent-card overflow-hidden">
+                    <div className="overflow-x-auto lg:flex-1 lg:overflow-auto">
                         <table className="ent-table">
                             <caption className="sr-only">Tasks matching the current filters</caption>
                             <thead>

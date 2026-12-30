@@ -865,9 +865,16 @@
 }
 
 .kanban-column-list {
-  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
   scroll-behavior: auto;
   transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+@media (min-width: 1024px) {
+  .kanban-column-list {
+    overscroll-behavior: contain;
+  }
 }
 
 .kanban-column-list.is-drag-over {

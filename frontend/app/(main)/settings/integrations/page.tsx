@@ -223,6 +223,24 @@ export default function IntegrationsSettingsPage() {
     loadIntegrations();
   }, [loadIntegrations]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected');
+    const adminConsent = params.get('admin_consent');
+    const msError = params.get('ms_error');
+    if (connected === 'microsoft' || adminConsent === '1' || msError) {
+      if (connected === 'microsoft') toast.success('Microsoft 365 organization connection verified');
+      else if (adminConsent === '1') toast.success('Microsoft 365 Organization Admin Consent granted');
+      else if (msError) toast.error(msError);
+      params.delete('connected');
+      params.delete('admin_consent');
+      params.delete('ms_error');
+      const qs = params.toString();
+      window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    }
+  }, [toast]);
+
   const handleConnect = async () => {
     setConnecting(true);
     try {

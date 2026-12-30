@@ -114,22 +114,27 @@ export function PortalSharePointPanel({ projectId, canUpload }: PortalSharePoint
     void loadFolder(folderId);
   }, [loadFolder, folderId]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected');
+    const msError = params.get('ms_error');
+    if (connected === '1' || msError) {
+      if (connected === '1') toast.success('Microsoft 365 & SharePoint connected');
+      else if (msError) toast.error(msError);
+      params.delete('connected');
+      params.delete('ms_error');
+      const qs = params.toString();
+      window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    }
+  }, [toast]);
+
   const handleConnectMicrosoft = async (reconsent = false) => {
     setConnecting(true);
     try {
-      const { authUrl } = await portalMicrosoftApi.getConnectUrl(reconsent);
-      const popup = window.open(authUrl, 'portal_ms_connect', 'width=560,height=700');
-      if (!popup) {
-        window.location.href = authUrl;
-        return;
-      }
-      const timer = setInterval(() => {
-        if (popup.closed) {
-          clearInterval(timer);
-          setConnecting(false);
-          void loadFolder(folderId);
-        }
-      }, 600);
+      const returnTo = `/portal/projects/${projectId}?tab=files`;
+      const { authUrl } = await portalMicrosoftApi.getConnectUrl(reconsent, returnTo);
+      if (authUrl) window.location.href = authUrl;
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to launch Microsoft connect');
       setConnecting(false);

@@ -32,11 +32,22 @@ const escapeHtml = (value: unknown): string =>
 
 const getMyRedirectUri = () => `${getBackendBaseUrl()}/api/my-microsoft/callback`;
 
-const USER_SUCCESS_HTML = `
-    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
-        <h1 style="color: #107c10;">Personal Microsoft 365 connected</h1>
-        <p>Your Microsoft 365 account has been connected to Applizor ERP. You can close this window and refresh your workspace.</p>
-    </div>`;
+const getFrontendBaseUrl = () =>
+    (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+const sanitizeReturnPath = (raw: unknown, fallback = '/my-microsoft'): string => {
+    if (typeof raw !== 'string') return fallback;
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('/') || trimmed.startsWith('//') || /[\r\n]/.test(trimmed)) {
+        return fallback;
+    }
+    return trimmed;
+};
+
+const appendQueryParam = (baseUrl: string, path: string, key: string, value: string): string => {
+    const sep = path.includes('?') ? '&' : '?';
+    return `${baseUrl}${path}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+};
 
 const renderUserErrorPage = (detail?: string) => `
     <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
@@ -113,8 +124,9 @@ export const getMyConnectUrl = async (req: AuthRequest, res: Response) => {
             });
         }
 
+        const returnTo = sanitizeReturnPath(req.query.returnTo, '/my-microsoft');
         const state = signOAuthState(
-            { userId, companyId, provider: PROVIDER_USER },
+            { userId, companyId, provider: PROVIDER_USER, returnTo },
             getOAuthStateSecret()
         );
         const promptMode = req.query.reconsent === '1' ? 'consent' : 'select_account';
@@ -144,12 +156,7 @@ export const getMyConnectUrl = async (req: AuthRequest, res: Response) => {
  */
 export const handleMyCallback = async (req: Request, res: Response) => {
     const { code, state, error, error_description } = req.query;
-
-    if (error) {
-        return res
-            .status(400)
-            .send(renderUserErrorPage(escapeHtml(error_description || error)));
-    }
+    const frontendUrl = getFrontendBaseUrl();
 
     let payload: any = null;
     try {
@@ -157,10 +164,22 @@ export const handleMyCallback = async (req: Request, res: Response) => {
     } catch {
         payload = null;
     }
+    const targetPath = sanitizeReturnPath(payload?.returnTo, '/my-microsoft');
+
+    if (error) {
+        const msg = String(error_description || error || 'Microsoft connection failed');
+        if (frontendUrl) {
+            return res.redirect(appendQueryParam(frontendUrl, targetPath, 'ms_error', msg));
+        }
+        return res.status(400).send(renderUserErrorPage(escapeHtml(msg)));
+    }
+
     if (!payload || payload.provider !== PROVIDER_USER || !payload.userId || !payload.companyId || !code) {
-        return res
-            .status(400)
-            .send(renderUserErrorPage('Authorization session expired or invalid. Please retry connecting Microsoft 365.'));
+        const msg = 'Authorization session expired or invalid. Please retry connecting Microsoft 365.';
+        if (frontendUrl) {
+            return res.redirect(appendQueryParam(frontendUrl, targetPath, 'ms_error', msg));
+        }
+        return res.status(400).send(renderUserErrorPage(msg));
     }
 
     const userId = String(payload.userId);
@@ -212,13 +231,8 @@ export const handleMyCallback = async (req: Request, res: Response) => {
         const erpEmail = (user.email || '').trim().toLowerCase();
 
         if (!microsoftEmail || microsoftEmail !== erpEmail) {
-            return res
-                .status(403)
-                .send(
-                    renderUserErrorPage(
-                        `Signed-in Microsoft email (${escapeHtml(microsoftEmail || 'unknown')}) does not match your ERP account (${escapeHtml(erpEmail)}).`
-                    )
-                );
+            const mismatchMsg = `Signed-in Microsoft email (${microsoftEmail || 'unknown'}) does not match your ERP account (${erpEmail}).`;
+            return res.redirect(appendQueryParam(frontendUrl, targetPath, 'ms_error', mismatchMsg));
         }
 
         const encryptedAccess = encryptPII(accessToken);
@@ -261,14 +275,21 @@ export const handleMyCallback = async (req: Request, res: Response) => {
             },
         });
 
-        return res.send(USER_SUCCESS_HTML);
+        return res.redirect(appendQueryParam(frontendUrl, targetPath, 'connected', '1'));
     } catch (error: any) {
         if (isMissingEncryptionKeyError(error)) {
-            return res.status(503).send(renderUserErrorPage(escapeHtml(MISSING_ENCRYPTION_KEY_MESSAGE)));
+            return res.redirect(appendQueryParam(frontendUrl, targetPath, 'ms_error', MISSING_ENCRYPTION_KEY_MESSAGE));
         }
         const gatewayErr = error?.response?.data?.error_description || error?.response?.data?.error;
         console.error('[MyMicrosoft] Callback failed:', gatewayErr || error?.message || 'unknown error');
-        return res.status(500).send(renderUserErrorPage(gatewayErr ? escapeHtml(gatewayErr) : undefined));
+        return res.redirect(
+            appendQueryParam(
+                frontendUrl,
+                targetPath,
+                'ms_error',
+                String(gatewayErr || error?.message || 'Microsoft 365 connection failed')
+            )
+        );
     }
 };
 

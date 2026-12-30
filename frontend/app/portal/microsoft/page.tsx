@@ -88,22 +88,25 @@ export default function PortalMicrosoftPage() {
     void loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected');
+    const msError = params.get('ms_error');
+    if (connected === '1') {
+      toast.success('Microsoft 365 & Teams connected');
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (msError) {
+      toast.error(msError);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [toast]);
+
   const handleConnect = async () => {
     setConnecting(true);
     try {
-      const { authUrl } = await portalMicrosoftApi.getConnectUrl(false);
-      const popup = window.open(authUrl, 'portal_ms_connect', 'width=560,height=700');
-      if (!popup) {
-        window.location.href = authUrl;
-        return;
-      }
-      const timer = setInterval(() => {
-        if (popup.closed) {
-          clearInterval(timer);
-          setConnecting(false);
-          void loadAll();
-        }
-      }, 600);
+      const { authUrl } = await portalMicrosoftApi.getConnectUrl(false, '/portal/microsoft');
+      if (authUrl) window.location.href = authUrl;
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Could not start Microsoft sign-in');
       setConnecting(false);

@@ -173,6 +173,20 @@ export default function MyMicrosoftPage() {
   }, [loadStatus]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected');
+    const msError = params.get('ms_error');
+    if (connected === '1') {
+      toast.success('Personal Microsoft 365 connected');
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (msError) {
+      toast.error(msError);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [toast]);
+
+  useEffect(() => {
     if (!status) return;
     if (activeTab === 'drive') void loadDrive(folderId);
     else if (activeTab === 'outlook' && status.connected) void loadOutlook();
@@ -182,7 +196,7 @@ export default function MyMicrosoftPage() {
   const handleConnect = async (reconsent = false) => {
     setConnecting(true);
     try {
-      const res = await myMicrosoftApi.getConnectUrl(reconsent);
+      const res = await myMicrosoftApi.getConnectUrl(reconsent, '/my-microsoft');
       if (res.authUrl) window.location.href = res.authUrl;
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to initiate Microsoft connect');

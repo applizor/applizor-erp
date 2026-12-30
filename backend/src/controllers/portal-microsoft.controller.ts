@@ -32,6 +32,23 @@ const escapeHtml = (value: unknown): string =>
 export const getPortalMicrosoftRedirectUri = () =>
     `${getBackendBaseUrl()}/api/portal/microsoft/callback`;
 
+const getFrontendBaseUrl = () =>
+    (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+const sanitizePortalReturnPath = (raw: unknown, fallback = '/portal/microsoft'): string => {
+    if (typeof raw !== 'string') return fallback;
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('/portal') || trimmed.startsWith('//') || /[\r\n]/.test(trimmed)) {
+        return fallback;
+    }
+    return trimmed;
+};
+
+const appendPortalQueryParam = (baseUrl: string, path: string, key: string, value: string): string => {
+    const sep = path.includes('?') ? '&' : '?';
+    return `${baseUrl}${path}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+};
+
 /**
  * Extracts verified lowercase Microsoft email candidates including B2B Guest (`#EXT#`) UPN forms
  * so external guests invited into the company's M365 Teams/SharePoint tenant match seamlessly.
@@ -66,12 +83,6 @@ export const extractVerifiedMicrosoftEmails = (profile: {
 
     return Array.from(out);
 };
-
-const PORTAL_SUCCESS_HTML = `
-    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
-        <h1 style="color: #107c10;">Microsoft 365 &amp; Teams connected</h1>
-        <p>Your Microsoft account is now linked to your Client Portal profile. Only SharePoint files and Teams channels shared with your account will be visible.</p>
-    </div>`;
 
 const renderPortalErrorPage = (detail?: string) => `
     <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
@@ -140,6 +151,7 @@ export const getPortalMicrosoftConnectUrl = async (req: ClientAuthRequest, res: 
             });
         }
 
+        const returnTo = sanitizePortalReturnPath(req.query.returnTo, '/portal/microsoft');
         const state = signOAuthState(
             {
                 provider: PROVIDER_PORTAL,
@@ -147,6 +159,7 @@ export const getPortalMicrosoftConnectUrl = async (req: ClientAuthRequest, res: 
                 actorType: actor.actorType,
                 clientId: actor.clientId,
                 memberId: actor.memberId || null,
+                returnTo,
             },
             getOAuthStateSecret()
         );
@@ -180,12 +193,7 @@ export const getPortalMicrosoftConnectUrl = async (req: ClientAuthRequest, res: 
  */
 export const handlePortalMicrosoftCallback = async (req: Request, res: Response) => {
     const { code, state, error, error_description } = req.query;
-
-    if (error) {
-        return res
-            .status(400)
-            .send(renderPortalErrorPage(escapeHtml(error_description || error)));
-    }
+    const frontendUrl = getFrontendBaseUrl();
 
     let payload: any = null;
     try {
@@ -193,6 +201,14 @@ export const handlePortalMicrosoftCallback = async (req: Request, res: Response)
     } catch {
         payload = null;
     }
+    const targetPath = sanitizePortalReturnPath(payload?.returnTo, '/portal/microsoft');
+
+    if (error) {
+        return res.redirect(
+            appendPortalQueryParam(frontendUrl, targetPath, 'ms_error', String(error_description || error))
+        );
+    }
+
     if (
         !payload ||
         payload.provider !== PROVIDER_PORTAL ||
@@ -200,9 +216,14 @@ export const handlePortalMicrosoftCallback = async (req: Request, res: Response)
         !payload.clientId ||
         !code
     ) {
-        return res
-            .status(400)
-            .send(renderPortalErrorPage('Authorization session expired or invalid. Please retry from Client Portal.'));
+        return res.redirect(
+            appendPortalQueryParam(
+                frontendUrl,
+                targetPath,
+                'ms_error',
+                'Authorization session expired or invalid. Please retry from Client Portal.'
+            )
+        );
     }
 
     const companyId = String(payload.companyId);
@@ -354,14 +375,23 @@ export const handlePortalMicrosoftCallback = async (req: Request, res: Response)
             });
         }
 
-        return res.send(PORTAL_SUCCESS_HTML);
+        return res.redirect(appendPortalQueryParam(frontendUrl, targetPath, 'connected', '1'));
     } catch (error: any) {
         if (isMissingEncryptionKeyError(error)) {
-            return res.status(503).send(renderPortalErrorPage(escapeHtml(MISSING_ENCRYPTION_KEY_MESSAGE)));
+            return res.redirect(
+                appendPortalQueryParam(frontendUrl, targetPath, 'ms_error', MISSING_ENCRYPTION_KEY_MESSAGE)
+            );
         }
         const gatewayErr = error?.response?.data?.error_description || error?.response?.data?.error;
         console.error('[PortalMicrosoft] Callback failed:', gatewayErr || error?.message || 'unknown error');
-        return res.status(500).send(renderPortalErrorPage(gatewayErr ? escapeHtml(gatewayErr) : undefined));
+        return res.redirect(
+            appendPortalQueryParam(
+                frontendUrl,
+                targetPath,
+                'ms_error',
+                String(gatewayErr || error?.message || 'Microsoft 365 connection failed')
+            )
+        );
     }
 };
 

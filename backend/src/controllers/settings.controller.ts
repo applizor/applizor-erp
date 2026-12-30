@@ -750,11 +750,8 @@ const resolveMicrosoftGraphOAuthApp = (ssoConfig: unknown) => {
     };
 };
 
-const GRAPH_SUCCESS_HTML = `
-    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
-        <h1 style="color: #107c10;">Microsoft 365 connected</h1>
-        <p>Microsoft 365 connected. You can close this window.</p>
-    </div>`;
+const getSettingsFrontendUrl = () =>
+    (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
 
 /** Generic error page: never includes tokens, client secrets or raw gateway payloads. */
 const renderGraphErrorPage = (detail?: string) => `
@@ -906,6 +903,11 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
     const { code, state, error, error_description } = req.query;
 
     if (error) {
+        const frontendUrl = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+        const msg = `${String(error)}${error_description ? `: ${String(error_description)}` : ''}`;
+        if (frontendUrl) {
+            return res.redirect(`${frontendUrl}/settings/integrations?ms_error=${encodeURIComponent(msg)}`);
+        }
         const safeError = escapeHtmlValue(error);
         const safeDescription = escapeHtmlValue(error_description);
         return res
@@ -1024,7 +1026,8 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
         invalidate(`email-config:${companyId}`);
         invalidateAppOnlyTokenCache(companyId);
 
-        return res.send(GRAPH_SUCCESS_HTML);
+        const frontendUrl = getSettingsFrontendUrl();
+        return res.redirect(`${frontendUrl}/settings/integrations?connected=microsoft`);
     } catch (error: any) {
         const gatewayError = error?.response?.data;
         // Server log: error code/message only, never the gateway payload or tokens.
@@ -1034,13 +1037,18 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
         );
 
         if (isMissingEncryptionKeyError(error)) {
-            return res.status(503).send(renderGraphErrorPage(escapeHtmlValue(MISSING_ENCRYPTION_KEY_MESSAGE)));
+            return res.redirect(
+                `${getSettingsFrontendUrl()}/settings/integrations?ms_error=${encodeURIComponent(MISSING_ENCRYPTION_KEY_MESSAGE)}`
+            );
         }
 
         const description = gatewayError?.error_description || gatewayError?.error;
-        return res
-            .status(500)
-            .send(renderGraphErrorPage(description ? escapeHtmlValue(description) : undefined));
+        if (description) {
+            return res.redirect(
+                `${getSettingsFrontendUrl()}/settings/integrations?ms_error=${encodeURIComponent(String(description))}`
+            );
+        }
+        return res.status(500).send(renderGraphErrorPage());
     }
 };
 

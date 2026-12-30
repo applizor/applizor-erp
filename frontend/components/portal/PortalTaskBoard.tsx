@@ -761,7 +761,7 @@ export default function PortalTaskBoard({
                         return (
                             <div
                                 key={col.key}
-                                className={`kanban-column flex flex-col rounded-xl border border-white/90 shadow-sm h-[calc(100vh-285px)] min-h-[380px] max-h-[660px] ${pastelCol} ${
+                                className={`kanban-column flex flex-col rounded-xl border border-white/90 shadow-sm min-h-[260px] max-h-[65vh] lg:h-[calc(100vh-285px)] lg:min-h-[420px] lg:max-h-[660px] ${pastelCol} ${
                                     fitsFourColumns
                                         ? 'min-w-[245px] w-[82vw] sm:w-[270px] lg:w-auto lg:flex-1 lg:min-w-[215px] shrink-0 lg:shrink'
                                         : 'w-[82vw] sm:w-[275px] md:w-[285px] shrink-0'

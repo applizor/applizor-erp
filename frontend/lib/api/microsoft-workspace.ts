@@ -235,9 +235,15 @@ export const myMicrosoftApi = {
     return res.data;
   },
 
-  async getConnectUrl(reconsent = false): Promise<{ authUrl: string; redirectUri: string }> {
+  async getConnectUrl(
+    reconsent = false,
+    returnTo = '/my-microsoft'
+  ): Promise<{ authUrl: string; redirectUri: string }> {
     const res = await api.get('/my-microsoft/connect', {
-      params: reconsent ? { reconsent: '1' } : undefined,
+      params: {
+        ...(reconsent ? { reconsent: '1' } : {}),
+        ...(returnTo ? { returnTo } : {}),
+      },
     });
     return res.data;
   },

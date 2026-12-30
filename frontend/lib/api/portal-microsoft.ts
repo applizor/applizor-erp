@@ -60,9 +60,15 @@ export const portalMicrosoftApi = {
     return res.data;
   },
 
-  async getConnectUrl(reconsent = false): Promise<{ authUrl: string; redirectUri: string }> {
+  async getConnectUrl(
+    reconsent = false,
+    returnTo = '/portal/microsoft'
+  ): Promise<{ authUrl: string; redirectUri: string }> {
+    const params: Record<string, string> = {};
+    if (reconsent) params.reconsent = '1';
+    if (returnTo) params.returnTo = returnTo;
     const res = await api.get('/portal/microsoft/connect', {
-      params: reconsent ? { reconsent: 1 } : undefined,
+      params: Object.keys(params).length > 0 ? params : undefined,
     });
     return res.data;
   },
