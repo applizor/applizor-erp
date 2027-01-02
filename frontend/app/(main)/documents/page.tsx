@@ -141,7 +141,7 @@ export default function DocumentsPage() {
 
         try {
             const companyRes = await api.get('/company');
-            setCompany(companyRes.data || null);
+            setCompany(companyRes.data?.company || companyRes.data || null);
         } catch (error) {
             console.error('Failed to load company details:', error);
         }
@@ -369,7 +369,7 @@ export default function DocumentsPage() {
         if (!wizardTemplate) return;
         try {
             setForging(true);
-            await api.post('/documents', {
+            await api.post('/documents/publish', {
                 templateId: wizardTemplate.id,
                 employeeId: selectedEmployeeId || undefined,
                 clientId: selectedClientId || undefined,
@@ -397,7 +397,7 @@ export default function DocumentsPage() {
     };
 
     // Computed letterhead variables for live preview
-    const showLetterheadBackground = wizardUseLetterhead && company?.letterhead && !company.letterhead.toLowerCase().endsWith('.pdf');
+    const showLetterheadBackground = wizardUseLetterhead && company?.letterhead && !company.letterhead.split('?')[0].toLowerCase().endsWith('.pdf');
 
     const previewTopPadding = useMemo(() => {
         if (!wizardUseLetterhead) return 40;

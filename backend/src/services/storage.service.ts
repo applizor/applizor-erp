@@ -226,20 +226,54 @@ const getS3Config = async (companyId?: string) => {
 
 /**
  * Tenant boundary: S3 key current company ke prefix ke andar honi chahiye.
- * Legacy/local static uploads (`/uploads/...`) allowed hain.
+ * Legacy/local static uploads (`/uploads/...`) aur legacy pre-prefix company
+ * branding assets (`logos|signatures|letterheads/..._<companyId>_...`) allowed hain.
  */
 export const isStorageKeyAllowedForCompany = (key: string, companyId?: string): boolean => {
     if (!key) return false;
+    if (/(?:^|[\\/])\.\.(?:$|[\\/])/.test(key)) return false;
     if (key.startsWith('/uploads/') || key.startsWith('uploads/')) return true;
     if (!companyId) return false;
-    return key.startsWith(`${companyId}/`);
+    if (key.startsWith(`${companyId}/`)) return true;
+
+    // Legacy pre-prefix company branding assets uploaded before companyId prefixing
+    const escapedCompanyId = companyId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const legacyAssetRe = new RegExp(
+        `^(?:logos/logo|signatures/sig|letterheads/(?:letterhead|continuationSheet))_${escapedCompanyId}_[A-Za-z0-9._-]+$`
+    );
+    return legacyAssetRe.test(key);
+};
+
+const readLocalUploadIfSafe = async (key: string): Promise<Buffer | null> => {
+    if (!key.startsWith('/uploads/') && !key.startsWith('uploads/')) return null;
+    const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+    const relative = key.replace(/^\/?uploads\//, '');
+    const resolved = path.resolve(uploadsRoot, relative);
+    if (resolved !== uploadsRoot && !resolved.startsWith(uploadsRoot + path.sep)) {
+        return null;
+    }
+    try {
+        const stat = await fs.promises.stat(resolved);
+        if (!stat.isFile()) return null;
+        return await fs.promises.readFile(resolved);
+    } catch {
+        return null;
+    }
+};
+
+const stripBucketPrefix = (key: string, bucketName: string): string => {
+    if (bucketName && key.startsWith(`${bucketName}/`)) {
+        return key.substring(bucketName.length + 1);
+    }
+    return key;
 };
 
 export class StorageService {
     /**
      * Extracts the S3 Key from a full URL, or returns the input if already a key.
      */
-    static extractKey(fileKeyOrUrl: string, bucketName?: string): string {        if (!fileKeyOrUrl) return '';
+    static extractKey(fileKeyOrUrl: string, bucketName?: string): string {
+        if (!fileKeyOrUrl) return '';
         if (!fileKeyOrUrl.startsWith('http')) return fileKeyOrUrl;
 
         try {
@@ -247,13 +281,31 @@ export class StorageService {
             let keyPath = urlObj.pathname.substring(1); // Remove leading slash
 
             // If path-style addressing is used, the bucket name might be the first segment
-            const bucket = bucketName || 'applizor-erp';
-            if (keyPath.startsWith(`${bucket}/`)) {
-                keyPath = keyPath.substring(bucket.length + 1);
-            }
+            const bucket = bucketName || process.env.AWS_BUCKET_NAME || 'applizor-erp';
+            keyPath = stripBucketPrefix(keyPath, bucket);
             return keyPath;
         } catch {
             return fileKeyOrUrl;
+        }
+    }
+
+    /**
+     * Extract storage key using the tenant's resolved S3 bucket/endpoint config.
+     */
+    static async extractKeyForCompany(fileKeyOrUrl: string, companyId?: string): Promise<string> {
+        if (!fileKeyOrUrl) return '';
+        if (!fileKeyOrUrl.startsWith('http')) return fileKeyOrUrl;
+
+        const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        try {
+            const s3Conf = await getS3Config(resolvedCompanyId);
+            const exactPrefix = `${s3Conf.endpoint}/${s3Conf.bucket}/`;
+            if (fileKeyOrUrl.startsWith(exactPrefix)) {
+                return fileKeyOrUrl.substring(exactPrefix.length).split('?')[0];
+            }
+            return StorageService.extractKey(fileKeyOrUrl, s3Conf.bucket);
+        } catch {
+            return StorageService.extractKey(fileKeyOrUrl);
         }
     }
 
@@ -363,15 +415,34 @@ export class StorageService {
             }
         }
 
-        const s3Conf = await getS3Config(resolvedCompanyId);
+        const prelimKey = StorageService.extractKey(fileKey);
+        const isLocalUploadPath =
+            fileKey.startsWith('/uploads/') ||
+            fileKey.startsWith('uploads/') ||
+            prelimKey.startsWith('/uploads/') ||
+            prelimKey.startsWith('uploads/');
+        let s3Conf: Awaited<ReturnType<typeof getS3Config>> | null = null;
+        try {
+            s3Conf = await getS3Config(resolvedCompanyId);
+        } catch (configError) {
+            if (isLocalUploadPath) {
+                return readLocalUploadIfSafe(prelimKey);
+            }
+            throw configError;
+        }
+
+        const exactPrefix = `${s3Conf.endpoint}/${s3Conf.bucket}/`;
+        const extractedKey = fileKey.startsWith(exactPrefix)
+            ? fileKey.substring(exactPrefix.length).split('?')[0]
+            : StorageService.extractKey(fileKey, s3Conf.bucket);
+        const key = stripBucketPrefix(extractedKey, s3Conf.bucket);
+        // Cross-tenant read band: sirf current company ke prefix ki key.
+        if (!isStorageKeyAllowedForCompany(key, resolvedCompanyId)) {
+            console.warn(`[StorageService] Blocked read outside company prefix: ${key}`);
+            return null;
+        }
 
         try {
-            const key = StorageService.extractKey(fileKey, s3Conf.bucket);
-            // Cross-tenant read band: sirf current company ke prefix ki key.
-            if (!isStorageKeyAllowedForCompany(key, resolvedCompanyId)) {
-                console.warn(`[StorageService] Blocked read outside company prefix: ${key}`);
-                return null;
-            }
             const command = new GetObjectCommand({
                 Bucket: s3Conf.bucket,
                 Key: key,
@@ -379,13 +450,15 @@ export class StorageService {
             const response = await s3Conf.client.send(command);
             const stream = response.Body as Readable;
 
-            return new Promise((resolve, reject) => {
+            return await new Promise((resolve, reject) => {
                 const chunks: any[] = [];
                 stream.on('data', (chunk) => chunks.push(chunk));
                 stream.on('error', reject);
                 stream.on('end', () => resolve(Buffer.concat(chunks)));
             });
         } catch (error) {
+            const localFallback = await readLocalUploadIfSafe(key);
+            if (localFallback) return localFallback;
             console.error('[StorageService] S3 Get Error:', error);
             return null;
         }

@@ -4,7 +4,7 @@ import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import prisma from '../prisma/client';
 import { StorageService } from './storage.service';
-import { escapeHtml, sanitizeImageDataUri } from '../utils/html';
+import { escapeHtml, sanitizeImageDataUri, sanitizeRichHtml } from '../utils/html';
 import { getCompanyIdFromContext } from '../utils/context';
 
 const GOTENBERG_URL = process.env.GOTENBERG_URL || 'http://gotenberg:3000';
@@ -148,14 +148,20 @@ export class PDFService {
         // SSRF guard: arbitrary http(s) URLs kabhi fetch nahi hote. Full storage URL
         // ko StorageService key me map karke padha jata hai; baaki external URL reject.
         const isHttpUrl = /^https?:\/\//i.test(filePath);
-        const storageKey = isHttpUrl ? StorageService.extractKey(filePath) : filePath;
+        const extractFn = (StorageService as any).extractKeyForCompany;
+        const storageKey = isHttpUrl
+            ? (typeof extractFn === 'function'
+                ? await extractFn.call(StorageService, filePath, resolvedCompanyId)
+                : StorageService.extractKey(filePath))
+            : filePath;
         if (isHttpUrl && (!storageKey || storageKey === filePath)) return '';
 
-        const cached = PDFService.imageBase64Cache.get(filePath);
+        const cacheKey = resolvedCompanyId ? `${resolvedCompanyId}::${filePath}` : filePath;
+        const cached = PDFService.imageBase64Cache.get(cacheKey);
         if (cached) {
             // Touch: LRU recency refresh.
-            PDFService.imageBase64Cache.delete(filePath);
-            PDFService.imageBase64Cache.set(filePath, cached);
+            PDFService.imageBase64Cache.delete(cacheKey);
+            PDFService.imageBase64Cache.set(cacheKey, cached);
             return cached;
         }
 
@@ -166,9 +172,17 @@ export class PDFService {
             if (fileBuffer) {
                 const cleanPath = filePath.split('?')[0];
                 const extension = path.extname(cleanPath).substring(1).toLowerCase() || 'png';
-                const mimeType = extension === 'png' ? 'image/png' : 'image/jpeg';
+                const mimeMap: Record<string, string> = {
+                    png: 'image/png',
+                    jpg: 'image/jpeg',
+                    jpeg: 'image/jpeg',
+                    webp: 'image/webp',
+                    gif: 'image/gif',
+                    svg: 'image/svg+xml',
+                };
+                const mimeType = mimeMap[extension] || 'image/jpeg';
                 const dataUri = `data:${mimeType};base64,${fileBuffer.toString('base64')}`;
-                PDFService.cacheImage(filePath, dataUri);
+                PDFService.cacheImage(cacheKey, dataUri);
                 return dataUri;
             }
         } catch (error: any) {
@@ -181,7 +195,18 @@ export class PDFService {
     /**
      * Generate standard @page CSS for backgrounds and margins
      */
-    public static async getBackgroundCSS(company: any, useLetterhead: boolean): Promise<string> {
+    public static async getBackgroundCSS(
+        company: any,
+        useLetterhead: boolean,
+        marginOverrides?: {
+            pdfMarginTop?: number | null;
+            pdfContinuationTop?: number | null;
+            pdfMarginBottom?: number | null;
+            pdfMarginLeft?: number | null;
+            pdfMarginRight?: number | null;
+        },
+        letterheadMode?: string
+    ): Promise<string> {
         if (!useLetterhead) {
             return `
             @page { margin: 40px; }
@@ -189,17 +214,39 @@ export class PDFService {
             `;
         }
 
-        const isLetterheadPDF = company.letterhead?.toLowerCase().endsWith('.pdf');
-        const isContinuationPDF = company.continuationSheet?.toLowerCase().endsWith('.pdf');
+        const isPdfAsset = (p?: string) => !!p && p.split('?')[0].toLowerCase().endsWith('.pdf');
+        const isFirstPageOnly = letterheadMode === 'MODE_B';
 
-        const letterheadBase64 = !isLetterheadPDF ? await this.getImageBase64(company.letterhead, company.id) : undefined;
-        const continuationBase64 = !isContinuationPDF ? await this.getImageBase64(company.continuationSheet, company.id) : undefined;
+        const isLetterheadPDF = isPdfAsset(company?.letterhead);
+        const isContinuationPDF = isPdfAsset(company?.continuationSheet);
 
-        const marginTop = company.pdfMarginTop || 180;
-        const contTop = company.pdfContinuationTop || 80;
-        const marginBottom = company.pdfMarginBottom || 80;
-        const marginLeft = company.pdfMarginLeft || 40;
-        const marginRight = company.pdfMarginRight || 40;
+        const letterheadBase64 = !isLetterheadPDF ? await this.getImageBase64(company?.letterhead, company?.id) : undefined;
+        const continuationBase64 = (!isFirstPageOnly && !isContinuationPDF)
+            ? await this.getImageBase64(company?.continuationSheet, company?.id)
+            : undefined;
+
+        const marginTop = marginOverrides?.pdfMarginTop ?? company?.pdfMarginTop ?? 180;
+        const contTop = marginOverrides?.pdfContinuationTop ?? company?.pdfContinuationTop ?? 80;
+        const marginBottom = marginOverrides?.pdfMarginBottom ?? company?.pdfMarginBottom ?? 80;
+        const marginLeft = marginOverrides?.pdfMarginLeft ?? company?.pdfMarginLeft ?? 40;
+        const marginRight = marginOverrides?.pdfMarginRight ?? company?.pdfMarginRight ?? 40;
+
+        if (isFirstPageOnly) {
+            return `
+        @page {
+            margin: 40px;
+        }
+        @page:first {
+            margin: ${marginTop}px ${marginRight}px ${marginBottom}px ${marginLeft}px;
+            ${letterheadBase64 ? `background-image: url('${letterheadBase64}'); background-size: 100% 100%;` : ''}
+        }
+        body { 
+            margin: 0;
+            padding: 0;
+            background: transparent !important;
+        }
+        `;
+        }
 
         return `
         @page {
@@ -268,14 +315,15 @@ export class PDFService {
         const showTerms = invoiceSettings.showTerms !== false;
         const showSignature = invoiceSettings.showSignature !== false;
 
-        const hasCustomLetterhead = !!(data.company?.letterhead || data.company?.continuationSheet);
-        const showHtmlHeader = !!data.useLetterhead && !hasCustomLetterhead && showHeader;
-
         const backgroundCSS = await this.getBackgroundCSS(data.company, !!data.useLetterhead);
         const logoBase64 = await this.getImageBase64(data.company.logo, data.company.id);
         const digitalSignatureBase64 = await this.getImageBase64(data.company.digitalSignature, data.company.id);
         // Client signature sirf inline raster image data URI ho sakta hai.
         const clientSignatureDataUri = sanitizeImageDataUri(data.clientSignature);
+
+        const hasCustomLetterhead = !!(data.company?.letterhead || data.company?.continuationSheet);
+        const overlayActive = !!data.useLetterhead && hasCustomLetterhead;
+        const showHtmlHeader = !overlayActive && (showHeader || (showLogo && !!logoBase64));
 
         // Aggregate Tax Breakdown if not provided
         if ((!data.taxBreakdown || data.taxBreakdown.length === 0) && data.items) {
@@ -547,7 +595,8 @@ export class PDFService {
     ${showHtmlHeader ? `
     <div class="header">
         <div class="company-info">
-            ${(logoBase64 && showLogo) ? `<img src="${logoBase64}" class="company-logo" alt="${escapeHtml(data.company.name)}">` : `<h2 style="margin-bottom:10px;">${escapeHtml(data.company.name)}</h2>`}
+            ${(logoBase64 && showLogo) ? `<img src="${logoBase64}" class="company-logo" alt="${escapeHtml(data.company.name)}">` : (showHeader ? `<h2 style="margin-bottom:10px;">${escapeHtml(data.company.name)}</h2>` : '')}
+            ${showHeader ? `
             <div class="company-details">
                 ${data.company.address ? `${escapeHtml(data.company.address)}<br>` : ''}
                 ${data.company.city && data.company.state ? `${escapeHtml(data.company.city)}, ${escapeHtml(data.company.state)} - ${escapeHtml(data.company.pincode || '')}<br>` : ''}
@@ -555,9 +604,10 @@ export class PDFService {
                 ${(data.company.gstin && showGstin && data.company.gstin.trim() !== '') ? `GSTIN: ${escapeHtml(data.company.gstin.trim())}<br>` : ''}
                 ${(data.company.pan && showPan && data.company.pan.trim() !== '') ? `PAN: ${escapeHtml(data.company.pan.trim())}<br>` : ''}
                 ${(data.company.tan && data.company.tan.trim() !== '') ? `TAN: ${escapeHtml(data.company.tan.trim())}<br>` : ''}
-                ${(data.company.invoiceSettings?.llpin && data.company.invoiceSettings.llpin.trim() !== '') ? `LLPIN: ${escapeHtml(data.company.invoiceSettings.llpin.trim())}<br>` : ''}
-                ${(data.company.invoiceSettings?.website && data.company.invoiceSettings.website.trim() !== '') ? `W: ${escapeHtml(data.company.invoiceSettings.website.trim())}<br>` : ''}
+                ${(invoiceSettings?.llpin && String(invoiceSettings.llpin).trim() !== '') ? `LLPIN: ${escapeHtml(String(invoiceSettings.llpin).trim())}<br>` : ''}
+                ${(invoiceSettings?.website && String(invoiceSettings.website).trim() !== '') ? `W: ${escapeHtml(String(invoiceSettings.website).trim())}<br>` : ''}
             </div>
+            ` : ''}
         </div>
     </div>
     ` : ''}
@@ -619,7 +669,7 @@ export class PDFService {
     <div style="margin-bottom: 30px;">
         <h3 style="font-size: 11px; text-transform: uppercase; color: #6b7280; margin-bottom: 10px; letter-spacing: 0.5px; font-weight: bold;">Scope of Work / Introduction</h3>
         <div style="font-size: 12px; line-height: 1.6; color: #374151;">
-            ${escapeHtml(data.description)}
+            ${sanitizeRichHtml(data.description)}
         </div>
     </div>
     ` : ''}
@@ -755,8 +805,8 @@ export class PDFService {
                         <div style="font-size: 11px; font-weight: bold; color: #374151; margin-bottom: 5px;">For ${escapeHtml(data.company.name)}</div>
                         <img src="${digitalSignatureBase64}" style="max-height: 50px; margin-bottom: 8px;">
                         <div style="font-size: 10px; font-weight: bold; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 5px; width: 180px; text-align: center; line-height: 1.4;">
-                            ${escapeHtml(data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}<br/>
-                            <span style="font-size: 8px; font-weight: normal; color: #6b7280; text-transform: none;">${escapeHtml(data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</span><br/>
+                            ${escapeHtml(invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}<br/>
+                            <span style="font-size: 8px; font-weight: normal; color: #6b7280; text-transform: none;">${escapeHtml(invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</span><br/>
                             <span style="font-size: 8px; text-transform: uppercase;">Authorized Signatory</span>
                         </div>
                     </div>
@@ -772,8 +822,8 @@ export class PDFService {
             <div style="font-size: 11px; font-weight: bold; color: #374151; margin-bottom: 5px; text-align: right;">For ${escapeHtml(data.company.name)}</div>
             <img src="${digitalSignatureBase64}" style="max-height: 60px; display: block; margin-bottom: 5px;">
             <div style="font-size: 10px; font-weight: bold; color: #666; border-top: 1px solid #eee; padding-top: 5px; line-height: 1.4;">
-                ${escapeHtml(data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}<br/>
-                <span style="font-size: 8px; font-weight: normal; color: #666; text-transform: none;">${escapeHtml(data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</span><br/>
+                ${escapeHtml(invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}<br/>
+                <span style="font-size: 8px; font-weight: normal; color: #666; text-transform: none;">${escapeHtml(invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</span><br/>
                 <span style="font-size: 8px; text-transform: uppercase;">Authorized Signatory</span>
             </div>
         </div>
@@ -842,12 +892,21 @@ export class PDFService {
         }
     }
 
-    private static async overlayBackdrop(contentPdf: Buffer, backdropPath: string | undefined, continuationPath: string | undefined, companyId?: string): Promise<Buffer> {
+    private static async overlayBackdrop(
+        contentPdf: Buffer,
+        backdropPath: string | undefined,
+        continuationPath: string | undefined,
+        companyId?: string,
+        letterheadMode?: string
+    ): Promise<Buffer> {
         if (!backdropPath && !continuationPath) return contentPdf;
 
         try {
             const mainPdfDoc = await PDFDocument.load(contentPdf);
             const overlayPages = mainPdfDoc.getPages();
+
+            const isPdfFile = (p?: string) => !!p && p.split('?')[0].toLowerCase().endsWith('.pdf');
+            const isFirstPageOnly = letterheadMode === 'MODE_B';
 
             const getBackdropDoc = async (p: string) => {
                 const fileBuffer = await StorageService.getFileBuffer(p, companyId);
@@ -857,8 +916,8 @@ export class PDFService {
                 return null;
             };
 
-            const backdropPdf = backdropPath && backdropPath.toLowerCase().endsWith('.pdf') ? await getBackdropDoc(backdropPath) : null;
-            const continuationPdf = continuationPath && continuationPath.toLowerCase().endsWith('.pdf') ? await getBackdropDoc(continuationPath) : null;
+            const backdropPdf = isPdfFile(backdropPath) ? await getBackdropDoc(backdropPath!) : null;
+            const continuationPdf = (!isFirstPageOnly && isPdfFile(continuationPath)) ? await getBackdropDoc(continuationPath!) : null;
 
             if (!backdropPdf && !continuationPdf) return contentPdf;
 
@@ -866,7 +925,9 @@ export class PDFService {
 
             for (let i = 0; i < overlayPages.length; i++) {
                 const isFirstPage = i === 0;
-                const template = isFirstPage ? (backdropPdf || continuationPdf) : (continuationPdf || backdropPdf);
+                const template = isFirstPage
+                    ? (backdropPdf || (isFirstPageOnly ? null : continuationPdf))
+                    : (isFirstPageOnly ? null : (continuationPdf || backdropPdf));
 
                 if (template) {
                     const [templatePage] = await finalPdfDoc.copyPages(template, [0]);
@@ -938,8 +999,13 @@ export class PDFService {
             '[CURRENT_DATE]': escapeHtml(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })),
             '[COMPANY_NAME]': escapeHtml(data.company?.name || ''),
             '[COMPANY_ADDRESS]': escapeHtml(data.company?.address || ''),
-            '[EMPLOYEE_NAME]': escapeHtml(data.employee?.firstName ? `${data.employee.firstName} ${data.employee.lastName || ''}` : ''),
+            '[COMPANY_PHONE]': escapeHtml(data.company?.phone || ''),
+            '[COMPANY_EMAIL]': escapeHtml(data.company?.email || ''),
+            '[COMPANY_GSTIN]': escapeHtml(data.company?.gstin || ''),
+            '[COMPANY_PAN]': escapeHtml(data.company?.pan || ''),
+            '[EMPLOYEE_NAME]': escapeHtml(data.employee?.firstName ? `${data.employee.firstName} ${data.employee.lastName || ''}`.trim() : ''),
             '[EMPLOYEE_ID]': escapeHtml(data.employee?.employeeId || ''),
+            '[EMPLOYEE_CODE]': escapeHtml(data.employee?.employeeId || ''),
             '[DESIGNATION]': escapeHtml(data.employee?.position?.title || ''),
             '[DEPARTMENT]': escapeHtml(data.employee?.department?.name || ''),
             '[JOINING_DATE]': escapeHtml(data.employee?.dateOfJoining ? new Date(data.employee.dateOfJoining).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
@@ -961,6 +1027,16 @@ export class PDFService {
             '[EMPLOYEE_STATUS]': escapeHtml(data.employee?.status || ''),
             '[WORK_LOCATION]': escapeHtml(data.employee?.workLocation || ''),
             '[EMPLOYMENT_TYPE]': escapeHtml(data.employee?.employmentType || ''),
+            '[CLIENT_NAME]': escapeHtml(data.client?.name || ''),
+            '[CLIENT_COMPANY]': escapeHtml(data.client?.companyName || data.client?.company || data.client?.name || ''),
+            '[CLIENT_EMAIL]': escapeHtml(data.client?.email || ''),
+            '[CLIENT_PHONE]': escapeHtml(data.client?.phone || data.client?.mobile || ''),
+            '[CLIENT_ADDRESS]': escapeHtml(data.client?.address || ''),
+            '[CLIENT_CITY]': escapeHtml(data.client?.city || ''),
+            '[CLIENT_STATE]': escapeHtml(data.client?.state || ''),
+            '[CLIENT_GSTIN]': escapeHtml(data.client?.gstin || ''),
+            '[CLIENT_PAN]': escapeHtml(data.client?.pan || ''),
+            '[CLIENT_WEBSITE]': escapeHtml(data.client?.website || ''),
         };
 
         // Apply replacements
@@ -974,11 +1050,18 @@ export class PDFService {
         });
 
         if (!processedHtml.includes('<html')) {
-            const backgroundCSS = await this.getBackgroundCSS(data.company, data.useLetterhead);
+            const backgroundCSS = await this.getBackgroundCSS(data.company, !!data.useLetterhead, {
+                pdfMarginTop: data.pdfMarginTop,
+                pdfContinuationTop: data.pdfContinuationTop,
+                pdfMarginBottom: data.pdfMarginBottom,
+                pdfMarginLeft: data.pdfMarginLeft,
+                pdfMarginRight: data.pdfMarginRight,
+            });
             processedHtml = `
             <!DOCTYPE html>
             <html>
             <head>
+                <meta charset="UTF-8">
                 <style>
                     body { font-family: 'Inter', sans-serif; line-height: 1.6; color: #333; }
                     ${backgroundCSS}
@@ -1006,7 +1089,7 @@ export class PDFService {
         const signatureBase64 = await this.getImageBase64(data.company.digitalSignature, data.company.id);
         const clientSignatureBase64 = await this.getImageBase64(data.clientSignature, data.company.id);
         const companyAuthSignatureBase64 = await this.getImageBase64(data.companySignature, data.company.id);
-        const backgroundCSS = await this.getBackgroundCSS(data.company, !!data.useLetterhead);
+        const backgroundCSS = await this.getBackgroundCSS(data.company, !!data.useLetterhead, undefined, data.letterheadMode);
 
 
         const formatDate = (date: any) => {
@@ -1029,16 +1112,26 @@ export class PDFService {
         };
 
         // Check if signatures are embedded in content via variables
-        const hasEmbeddedCompanySig = (data.content || '').toLowerCase().includes('[company_signature]');
-        const hasEmbeddedClientSig = (data.content || '').toLowerCase().includes('[client_signature]');
+        const lowerContent = (data.content || '').toLowerCase();
+        const hasEmbeddedCompanySig =
+            lowerContent.includes('[company_signature]') ||
+            lowerContent.includes('[authorized_signatory_signature]') ||
+            lowerContent.includes('[signature]');
+        const hasEmbeddedClientSig = lowerContent.includes('[client_signature]');
 
         // Perform Variable Replacement
         let processedContent = (data.content || '');
 
         // System / Contract Variables
         // Function replacers: value ke `$&`/`$1` patterns match text se corrupt na hon.
+        const contractSigImg = (signatureBase64 || companyAuthSignatureBase64)
+            ? `<img src="${signatureBase64 || companyAuthSignatureBase64}" style="max-height: 60px; vertical-align: middle;">`
+            : '';
         processedContent = processedContent
-            .replace(/\[COMPANY_SIGNATURE\]/gi, () => signatureBase64 ? `<img src="${signatureBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
+            .replace(/\[COMPANY_SIGNATURE\]/gi, () => contractSigImg)
+            .replace(/\[AUTHORIZED_SIGNATORY_SIGNATURE\]/gi, () => contractSigImg)
+            .replace(/\[SIGNATURE\]/gi, () => contractSigImg)
+            .replace(/\[COMPANY_LOGO\]/gi, () => logoBase64 ? `<img src="${logoBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
             .replace(/\[CLIENT_SIGNATURE\]/gi, () => clientSignatureBase64 ? `<img src="${clientSignatureBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
             .replace(/\[DATE\]/gi, () => escapeHtml(formatDate(data.date)))
             .replace(/\[CURRENT_DATE\]/gi, () => escapeHtml(formatDate(new Date())))
@@ -1053,9 +1146,10 @@ export class PDFService {
         if (data.client) {
             processedContent = processedContent
                 .replace(/\[CLIENT_NAME\]/gi, () => escapeHtml(data.client.name || ''))
-                .replace(/\[CLIENT_COMPANY\]/gi, () => escapeHtml(data.client.companyName || data.client.name || ''))
+                .replace(/\[CLIENT_COMPANY\]/gi, () => escapeHtml(data.client.companyName || data.client.company || data.client.name || ''))
                 .replace(/\[CLIENT_EMAIL\]/gi, () => escapeHtml(data.client.email || ''))
                 .replace(/\[CLIENT_PHONE\]/gi, () => escapeHtml(data.client.phone || ''))
+                .replace(/\[CLIENT_MOBILE\]/gi, () => escapeHtml(data.client.mobile || data.client.phone || ''))
                 .replace(/\[CLIENT_ADDRESS\]/gi, () => escapeHtml(data.client.address || ''))
                 .replace(/\[CLIENT_CITY\]/gi, () => escapeHtml(data.client.city || ''))
                 .replace(/\[CLIENT_STATE\]/gi, () => escapeHtml(data.client.state || ''))
@@ -1068,6 +1162,7 @@ export class PDFService {
         // Company Variables
         if (data.company) {
             processedContent = processedContent
+                .replace(/\[MY_COMPANY_NAME\]/gi, () => escapeHtml(data.company.name || ''))
                 .replace(/\[COMPANY_NAME\]/gi, () => escapeHtml(data.company.name || ''))
                 .replace(/\[COMPANY_LEGAL_NAME\]/gi, () => escapeHtml(data.company.legalName || data.company.name || ''))
                 .replace(/\[COMPANY_EMAIL\]/gi, () => escapeHtml(data.company.email || ''))
@@ -1087,7 +1182,8 @@ export class PDFService {
         }
 
         const hasCustomLetterhead = !!(data.company?.letterhead || data.company?.continuationSheet);
-        const showHtmlHeader = !!data.useLetterhead && !hasCustomLetterhead;
+        const overlayActive = !!data.useLetterhead && hasCustomLetterhead;
+        const showHtmlHeader = !overlayActive;
 
         return `
 <!DOCTYPE html>
@@ -1159,7 +1255,7 @@ export class PDFService {
         font-size: 11px;
     }
     .footer {
-        display: ${data.useLetterhead ? 'none' : 'block'};
+        display: ${overlayActive ? 'none' : 'block'};
         margin-top: 50px;
         text-align: center;
         font-size: 10px;
@@ -1201,15 +1297,17 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
             `}
         </div>
     </div>
+    ` : ''}
 
+    ${!hasEmbeddedClientSig ? `
     <div class="signature-block">
         <div class="sign-area">
              ${clientSignatureBase64 ? `<img src="${clientSignatureBase64}" class="sign-img">` : ''}
         </div>
-        <div class="sign-label">For ${escapeHtml(data.client.name)}</div>
+        <div class="sign-label">For ${escapeHtml(data.client?.name || 'Client')}</div>
         ${data.signedAt ? `<div style="font-size: 11px; color: #666; margin-top: 5px;">Digitally Signed<br>IP: ${escapeHtml(data.signerIp)}<br>Date: ${new Date(data.signedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
     </div>
-    ` : '<div></div>'}
+    ` : ''}
 </div>
 ` : ''}
 
@@ -1225,7 +1323,13 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
         const html = await this.generateContractHTML(data);
         const contentPdf = await this.convertHTMLToPDF(html);
         if (data.useLetterhead) {
-            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet, data.company.id);
+            return this.overlayBackdrop(
+                contentPdf,
+                data.company.letterhead,
+                data.company.continuationSheet,
+                data.company.id,
+                data.letterheadMode
+            );
         }
         return contentPdf;
     }
@@ -1251,7 +1355,8 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
 
         const css = await this.getBackgroundCSS(company, useLetterhead);
         const hasCustomLetterhead = !!(company?.letterhead || company?.continuationSheet);
-        const showHtmlHeader = !!useLetterhead && !hasCustomLetterhead;
+        const overlayActive = !!useLetterhead && hasCustomLetterhead;
+        const showHtmlHeader = !overlayActive;
 
         const earnings = Object.entries(data.earningsBreakdown || {}).map(([key, val]) => ({ name: key, amount: Number(val) }));
         const deductions = Object.entries(data.deductionsBreakdown || {}).map(([key, val]) => ({ name: key, amount: Number(val) }));
@@ -1267,6 +1372,7 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
         <!DOCTYPE html>
         <html>
         <head>
+            <meta charset="UTF-8">
             <style>
                 ${css}
                 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');

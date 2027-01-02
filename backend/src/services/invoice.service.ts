@@ -2,6 +2,7 @@ import prisma from '../prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import * as accountingService from './accounting.service';
 import { CurrencyService } from './currency.service';
+import { buildInvoicePdfPayload } from '../utils/pdf-payload';
 
 /**
  * Error carrying an HTTP status so controllers can answer 400/404 instead of a
@@ -975,14 +976,16 @@ export class InvoiceService {
                 status: { in: ['sent', 'partial'] },
                 dueDate: { lt: today },
             },
-            include: { client: true, company: true, items: true }
+            include: { client: true, company: true, items: { include: { appliedTaxes: true } } }
         });
 
         const results = [];
         for (const invoice of overdueInvoices) {
             if (invoice.client?.email) {
                 try {
-                    const pdfBuffer = await (require('./pdf.service').PDFService.generateInvoicePDF(invoice as any));
+                    const pdfBuffer = await (require('./pdf.service').PDFService.generateInvoicePDF(
+                        buildInvoicePdfPayload(invoice, { useLetterhead: true })
+                    ));
                     // Use public invoice URL if available for direct payment
                     const reminderUrl = (invoice as any).isPublicEnabled && (invoice as any).publicToken
                         ? `${process.env.FRONTEND_URL || 'http://localhost:3000'}/public/invoices/${(invoice as any).publicToken}`

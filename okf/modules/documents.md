@@ -16,7 +16,7 @@ aur certificates ka alag registry (issue/revoke/email).
 
 ## Frontend
 
-- `/documents` Document Hub: template CRUD inline (`/document-templates`), preview, generate-from-template (blob), generate-instant (blob) ⚠️ `handleSaveAndIssue` `POST /documents` call karta hai — **aisa route nahi hai** (asal create `/documents/publish` hai, save fail hoga).
+- `/documents` Document Hub: template CRUD inline (`/document-templates`), preview, generate-from-template (blob), generate-instant (blob), `handleSaveAndIssue` → `POST /documents/publish` (client/company payload unwrap normalized).
 - `/documents/templates`: template upload UI multipart `name/type/letterheadMode/file` bhejta hai — backend `createTemplate` sirf JSON content fields leta hai ⚠️ (file ignore hoti hai).
 - `/documents/test`: dev harness page (`POST /documents/generate` docx→PDF) production tree me shipped hai.
 - `/my-documents`: employee self-service alag API (`/employee-documents`, 5MB client limit) — generation engine se alag.
@@ -38,7 +38,7 @@ Letterhead system (`pdf.service.getBackgroundCSS` + `overlayBackdrop`):
 - Image letterhead/continuation → CSS `@page` / `@page:first` backgrounds (margins Company.pdfMargin* fields: top 180, continuationTop 80, bottom 80, left/right 40).
 - PDF letterhead/continuation → pdf-lib page-backdrop overlay: page1 = letterhead (fallback continuation), baaki pages = continuation (fallback letterhead). Error par plain content PDF return.
 - Offer letters `useLetterhead:true` force karte hain. Experience letter tabhi jab `company.letterhead` set ho.
-- ⚠️ Template-level margins (`DocumentTemplate.pdfMargin*`) controller `data.*` par copy karta hai par `getBackgroundCSS` **Company** fields padhta hai — template margins HTML path par ineffective lagte hain.
+- Template-level margins (`DocumentTemplate.pdfMargin*`) controller `data.*` par copy karta hai aur `generateGenericPDF` unhe `company` ke upar merge karta hai (company defaults `getBackgroundCSS` me use hote hain).
 
 ## Routes & Controllers
 
@@ -73,7 +73,7 @@ Har ek ka apna render path hai — naya template feature banate waqt pehle decid
 
 ## Gotchas
 
-- FE↔BE mismatches: Documents hub save (POST /documents nahi hai), templates page multipart→JSON endpoint, certificate settings page camelCase placeholders (backend snake_case — unknown keys literal reh jate hain).
+- FE↔BE mismatches: templates page multipart→JSON endpoint, certificate settings page camelCase placeholders (backend snake_case — unknown keys literal reh jate hain).
 - Gotenberg default URL inconsistency: pdf.service/engine/certificates `:3000`, document.service `:8000` — docker me theek chalega, host par ulta confusion hoga. `GOTENBERG_URL` hamesha set rakho (required hai waise bhi).
 - `libreoffice-convert` dependency installed hai par scanned services me unused hai.
 - `contract.service.ts` PDFService import karta hai par kabhi call nahi karta (PDF generation contract.controller me hai).

@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/useToast';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { formatCurrency as formatCurrencyValue, formatDate, formatDateTime } from '@/lib/format';
+import { saveBlobResponse } from '@/lib/download';
 
 export default function ContractDetailsPage({ params }: { params: { id: string } }) {
     const toast = useToast();
@@ -16,6 +17,7 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
     const [contract, setContract] = useState<any>(null);
     const [activeTab, setActiveTab] = useState<'overview' | 'tracking'>('overview');
     const [sending, setSending] = useState(false);
+    const [downloadingPdf, setDownloadingPdf] = useState(false);
     const [useLetterhead, setUseLetterhead] = useState(true);
     const [letterheadMode, setLetterheadMode] = useState<'MODE_A' | 'MODE_B'>('MODE_A');
 
@@ -63,6 +65,23 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
             toast.error(error.response?.data?.error || 'Failed to sign contract');
         } finally {
             setSending(false);
+        }
+    };
+
+    const handleDownloadPdf = async () => {
+        if (!contract) return;
+        setDownloadingPdf(true);
+        try {
+            const response = await api.get(`/contracts/${contract.id}/pdf`, {
+                params: { useLetterhead, letterheadMode },
+                responseType: 'blob'
+            });
+            saveBlobResponse(response, `Contract-${contract.title}.pdf`);
+            toast.success('Contract PDF downloaded');
+        } catch (error: any) {
+            toast.error(error?.response?.data?.error || 'Failed to download PDF');
+        } finally {
+            setDownloadingPdf(false);
         }
     };
 
@@ -223,14 +242,15 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
                         )}
                     </div>
 
-                    <a
-                        href={`${process.env.NEXT_PUBLIC_API_URL}/contracts/${contract.id}/pdf?useLetterhead=${useLetterhead}&letterheadMode=${letterheadMode}`}
-                        target="_blank"
+                    <button
+                        type="button"
+                        onClick={handleDownloadPdf}
+                        disabled={downloadingPdf}
                         className="btn-primary gap-1.5 whitespace-nowrap"
                     >
                         <Download size={14} aria-hidden="true" />
-                        Download PDF
-                    </a>
+                        {downloadingPdf ? 'Downloading…' : 'Download PDF'}
+                    </button>
                 </div>
             </div>
 

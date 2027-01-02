@@ -6,6 +6,7 @@ import { PermissionService } from '../services/permission.service';
 import { InvoiceService } from '../services/invoice.service';
 import { CurrencyService } from '../services/currency.service';
 import { nextReminderDate, normalizeReminderFrequency } from '../utils/reminder-frequency';
+import { buildQuotationPdfPayload } from '../utils/pdf-payload';
 
 // Create Quotation
 // Create Quotation
@@ -362,6 +363,8 @@ export const getQuotation = async (req: AuthRequest, res: Response) => {
                         pincode: true,
                         gstin: true,
                         pan: true,
+                        tan: true,
+                        invoiceSettings: true,
                         logo: true,
                         digitalSignature: true,
                         letterhead: true,
@@ -818,101 +821,10 @@ export const downloadQuotationPDF = async (req: AuthRequest, res: Response) => {
         // Import PDF service dynamically
         const { PDFService } = await import('../services/pdf.service');
 
-        // Calculate Tax Breakdown
-        const taxBreakdown: Record<string, { name: string; percentage: number; amount: number }> = {};
-        quotation.items.forEach((item: any) => {
-            if (item.appliedTaxes) {
-                item.appliedTaxes.forEach((tax: any) => {
-                    const key = `${tax.name}_${tax.percentage}`;
-                    if (!taxBreakdown[key]) {
-                        taxBreakdown[key] = {
-                            name: tax.name,
-                            percentage: Number(tax.percentage),
-                            amount: 0
-                        };
-                    }
-                    taxBreakdown[key].amount += Number(tax.amount);
-                });
-            }
-        });
-
         // Generate PDF
-        const pdfBuffer = await PDFService.generateQuotationPDF({
-            taxBreakdown: Object.values(taxBreakdown),
-            quotationNumber: quotation.quotationNumber,
-            quotationDate: quotation.quotationDate,
-            validUntil: quotation.validUntil || undefined,
-            title: quotation.title || undefined,
-            description: quotation.description || undefined,
-            company: {
-                name: quotation.company.name,
-                logo: quotation.company.logo || undefined,
-                address: quotation.company.address || undefined,
-                city: quotation.company.city || undefined,
-                state: quotation.company.state || undefined,
-                country: quotation.company.country,
-                pincode: quotation.company.pincode || undefined,
-                email: quotation.company.email || undefined,
-                phone: quotation.company.phone || undefined,
-                gstin: quotation.company.gstin || undefined,
-                pan: quotation.company.pan || undefined,
-                tan: quotation.company.tan || undefined,
-                invoiceSettings: quotation.company.invoiceSettings || undefined,
-                digitalSignature: quotation.company.digitalSignature || undefined,
-                letterhead: quotation.company.letterhead || undefined,
-                continuationSheet: quotation.company.continuationSheet || undefined,
-                pdfMarginTop: quotation.company.pdfMarginTop || undefined,
-                pdfMarginBottom: quotation.company.pdfMarginBottom || undefined,
-                pdfMarginLeft: quotation.company.pdfMarginLeft || undefined,
-                pdfMarginRight: quotation.company.pdfMarginRight || undefined,
-                pdfContinuationTop: quotation.company.pdfContinuationTop || undefined
-            },
-            client: quotation.client ? {
-                name: quotation.client.name,
-                company: quotation.client.companyName || undefined,
-                email: quotation.client.email || undefined,
-                phone: quotation.client.phone || undefined,
-                mobile: quotation.client.mobile || undefined,
-                address: quotation.client.address || undefined,
-                city: quotation.client.city || undefined,
-                state: quotation.client.state || undefined,
-                country: quotation.client.country || undefined,
-                pincode: quotation.client.pincode || undefined,
-                gstin: quotation.client.gstin || undefined,
-                pan: quotation.client.pan || undefined,
-                tan: quotation.client.tan || undefined,
-                website: quotation.client.website || undefined,
-                taxName: quotation.client.taxName || undefined
-            } : undefined,
-            lead: quotation.lead ? {
-                name: quotation.lead.name,
-                company: quotation.lead.company || undefined,
-                email: quotation.lead.email || undefined,
-                phone: quotation.lead.phone || undefined
-            } : undefined,
-            items: quotation.items.map(item => ({
-                description: item.description,
-                quantity: Number(item.quantity),
-                unit: item.unit || undefined,
-                rate: Number(item.unitPrice || 0),
-                discount: Number(item.discount || 0),
-                hsnSacCode: item.hsnSacCode || undefined,
-                appliedTaxes: (item.appliedTaxes as any[] || []).map(t => ({
-                    name: t.name,
-                    percentage: Number(t.percentage),
-                    amount: Number(t.amount)
-                }))
-            })),
-            subtotal: Number(quotation.subtotal),
-            tax: Number(quotation.tax),
-            discount: Number(quotation.discount),
-            total: Number(quotation.total),
-            currency: quotation.currency,
-            notes: quotation.notes || undefined,
-            paymentTerms: quotation.paymentTerms || undefined,
-            deliveryTerms: quotation.deliveryTerms || undefined,
-            useLetterhead: req.query.useLetterhead === 'true'
-        });
+        const pdfBuffer = await PDFService.generateQuotationPDF(
+            buildQuotationPdfPayload(quotation, { useLetterhead: req.query.useLetterhead === 'true' })
+        );
 
         // Set headers for PDF download
         res.setHeader('Content-Type', 'application/pdf');
@@ -969,104 +881,13 @@ export const downloadSignedQuotationPDF = async (req: AuthRequest, res: Response
         // Import PDF service dynamically
         const { PDFService } = await import('../services/pdf.service');
 
-        // Calculate Tax Breakdown
-        const taxBreakdown: Record<string, { name: string; percentage: number; amount: number }> = {};
-        quotation.items.forEach((item: any) => {
-            if (item.appliedTaxes) {
-                item.appliedTaxes.forEach((tax: any) => {
-                    const key = `${tax.name}_${tax.percentage}`;
-                    if (!taxBreakdown[key]) {
-                        taxBreakdown[key] = {
-                            name: tax.name,
-                            percentage: Number(tax.percentage),
-                            amount: 0
-                        };
-                    }
-                    taxBreakdown[key].amount += Number(tax.amount);
-                });
-            }
-        });
-
         // Generate signed PDF
-        const pdfBuffer = await PDFService.generateSignedQuotationPDF({
-            taxBreakdown: Object.values(taxBreakdown),
-            quotationNumber: quotation.quotationNumber,
-            quotationDate: quotation.quotationDate,
-            validUntil: quotation.validUntil || undefined,
-            title: quotation.title || undefined,
-            description: quotation.description || undefined,
-            company: {
-                name: quotation.company.name,
-                logo: quotation.company.logo || undefined,
-                address: quotation.company.address || undefined,
-                city: quotation.company.city || undefined,
-                state: quotation.company.state || undefined,
-                country: quotation.company.country,
-                pincode: quotation.company.pincode || undefined,
-                email: quotation.company.email || undefined,
-                phone: quotation.company.phone || undefined,
-                gstin: quotation.company.gstin || undefined,
-                pan: quotation.company.pan || undefined,
-                tan: quotation.company.tan || undefined,
-                invoiceSettings: quotation.company.invoiceSettings || undefined,
-                digitalSignature: quotation.company.digitalSignature || undefined,
-                letterhead: quotation.company.letterhead || undefined,
-                continuationSheet: quotation.company.continuationSheet || undefined,
-                pdfMarginTop: quotation.company.pdfMarginTop || undefined,
-                pdfMarginBottom: quotation.company.pdfMarginBottom || undefined,
-                pdfMarginLeft: quotation.company.pdfMarginLeft || undefined,
-                pdfMarginRight: quotation.company.pdfMarginRight || undefined,
-                pdfContinuationTop: quotation.company.pdfContinuationTop || undefined
-            },
-            client: quotation.client ? {
-                name: quotation.client.name,
-                company: quotation.client.companyName || undefined,
-                email: quotation.client.email || undefined,
-                phone: quotation.client.phone || undefined,
-                mobile: quotation.client.mobile || undefined,
-                address: quotation.client.address || undefined,
-                city: quotation.client.city || undefined,
-                state: quotation.client.state || undefined,
-                country: quotation.client.country || undefined,
-                pincode: quotation.client.pincode || undefined,
-                gstin: quotation.client.gstin || undefined,
-                pan: quotation.client.pan || undefined,
-                website: quotation.client.website || undefined,
-                taxName: quotation.client.taxName || undefined
-            } : undefined,
-            lead: quotation.lead ? {
-                name: quotation.lead.name,
-                company: quotation.lead.company || undefined,
-                email: quotation.lead.email || undefined,
-                phone: quotation.lead.phone || undefined
-            } : undefined,
-            items: quotation.items.map(item => ({
-                description: item.description,
-                quantity: Number(item.quantity),
-                unit: item.unit || undefined,
-                rate: Number(item.unitPrice || 0),
-                discount: Number(item.discount || 0),
-                hsnSacCode: item.hsnSacCode || undefined,
-                appliedTaxes: (item.appliedTaxes as any[] || []).map((t: any) => ({
-                    name: t.name,
-                    percentage: Number(t.percentage),
-                    amount: Number(t.amount)
-                }))
-            })),
-            subtotal: Number(quotation.subtotal),
-            tax: Number(quotation.tax),
-            discount: Number(quotation.discount),
-            total: Number(quotation.total),
-            currency: quotation.currency,
-            notes: quotation.notes || undefined,
-            paymentTerms: quotation.paymentTerms || undefined,
-            deliveryTerms: quotation.deliveryTerms || undefined,
-            clientSignature: quotation.clientSignature,
-            clientName: quotation.clientName || undefined,
-            clientAcceptedAt: quotation.clientAcceptedAt,
-            signatureToken: quotation.publicToken || undefined,
-            useLetterhead: req.query.useLetterhead === 'true'
-        });
+        const pdfBuffer = await PDFService.generateSignedQuotationPDF(
+            buildQuotationPdfPayload(quotation, {
+                useLetterhead: req.query.useLetterhead === 'true',
+                includeClientSignature: true,
+            })
+        );
 
         // Set headers for PDF download
         res.setHeader('Content-Type', 'application/pdf');

@@ -10,6 +10,7 @@ import { Plus, Search, FileText, Calendar, Edit, Trash2, Eye, Download, LayoutTe
 import { useToast } from '@/hooks/useToast';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatDate } from '@/lib/format';
+import { saveBlobResponse } from '@/lib/download';
 
 export default function ContractsList() {
     const toast = useToast();
@@ -52,6 +53,18 @@ export default function ContractsList() {
 
     const handleDeleteClick = (id: string) => {
         setDeleteDialog({ isOpen: true, id });
+    };
+
+    const handleDownloadPdf = async (contract: any) => {
+        try {
+            const response = await api.get(`/contracts/${contract.id}/pdf`, {
+                params: { useLetterhead: true },
+                responseType: 'blob'
+            });
+            saveBlobResponse(response, `Contract-${contract.title}.pdf`);
+        } catch (error: any) {
+            toast.error(error?.response?.data?.error || 'Failed to download contract PDF');
+        }
     };
 
     const handleConfirmDelete = async () => {
@@ -285,15 +298,15 @@ export default function ContractsList() {
                                         <td className="text-right">
                                             <div className="flex items-center justify-end gap-1">
                                                 {contract.status === 'signed' && (
-                                                    <a
-                                                        href={`${process.env.NEXT_PUBLIC_API_URL}/contracts/${contract.id}/pdf`}
-                                                        target="_blank"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadPdf(contract)}
                                                         className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#1d4ed8] hover:bg-[#e8f2ff] transition-colors"
                                                         title="Download signed PDF"
                                                         aria-label={`Download signed PDF for ${contract.title}`}
                                                     >
                                                         <Download size={14} aria-hidden="true" />
-                                                    </a>
+                                                    </button>
                                                 )}
                                                 <Link
                                                     href={`/crm/contracts/${contract.id}`}

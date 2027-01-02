@@ -212,10 +212,10 @@ const PagedRichTextEditor = forwardRef(({
                 {/* Editor Area */}
                 <div className={`flex-1 p-10 overflow-auto flex flex-col items-center no-scrollbar bg-slate-100/40 ${readOnly ? 'items-center justify-center' : ''}`}>
                     {!readOnly && <Toolbar />}
-                    <div className={`a4-page-simulation shadow-[var(--shadow-md)] border border-slate-900/[0.06] relative ${!pageOneBg?.toLowerCase().endsWith('.pdf') ? (showLetterhead ? 'with-letterhead' : '') : ''}`}>
+                    <div className={`a4-page-simulation shadow-[var(--shadow-md)] border border-slate-900/[0.06] relative ${!pageOneBg?.split('?')[0].toLowerCase().endsWith('.pdf') ? (showLetterhead ? 'with-letterhead' : '') : ''}`}>
 
                         {/* PDF Letterhead Overlay (Page 1) */}
-                        {showLetterhead && pageOneBg?.toLowerCase().endsWith('.pdf') && (
+                        {showLetterhead && pageOneBg?.split('?')[0].toLowerCase().endsWith('.pdf') && (
                             <div className="absolute top-0 left-0 w-full h-[297mm] z-0 pointer-events-none overflow-hidden">
                                 <object
                                     data={`${pageOneBg}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}

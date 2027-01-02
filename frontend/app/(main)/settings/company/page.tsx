@@ -251,6 +251,7 @@ export default function CompanySettingsPage() {
         setSaving(true);
         try {
             const payload = { ...company };
+            delete payload.logo;
             delete payload.letterhead;
             delete payload.continuationSheet;
             delete payload.digitalSignature;
@@ -514,7 +515,7 @@ export default function CompanySettingsPage() {
                                 <div className="w-full mb-5">
                                     <label htmlFor="company-letterhead-file" className="ent-label mb-2">1st page letterhead</label>
                                     <div className="h-36 w-full border border-slate-900/[0.07] rounded-xl overflow-hidden flex items-center justify-center bg-white/80 mb-2.5 relative group">
-                                        {(letterheadFile?.type === 'application/pdf' || (company?.letterhead?.toLowerCase().endsWith('.pdf'))) ? (
+                                        {(letterheadFile?.type === 'application/pdf' || (company?.letterhead?.split('?')[0].toLowerCase().endsWith('.pdf'))) ? (
                                             <div className="flex flex-col items-center gap-2">
                                                 <div className="w-10 h-10 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center">
                                                     <Upload className="w-4 h-4" aria-hidden="true" />
@@ -552,7 +553,7 @@ export default function CompanySettingsPage() {
                                 <div className="w-full">
                                     <label htmlFor="company-continuation-file" className="ent-label mb-2">Continuation sheet</label>
                                     <div className="h-36 w-full border border-slate-900/[0.07] rounded-xl overflow-hidden flex items-center justify-center bg-white/80 mb-2.5 relative group">
-                                        {(continuationFile?.type === 'application/pdf' || (company?.continuationSheet?.toLowerCase().endsWith('.pdf'))) ? (
+                                        {(continuationFile?.type === 'application/pdf' || (company?.continuationSheet?.split('?')[0].toLowerCase().endsWith('.pdf'))) ? (
                                             <div className="flex flex-col items-center gap-2">
                                                 <div className="w-10 h-10 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center">
                                                     <Upload className="w-4 h-4" aria-hidden="true" />
@@ -1154,8 +1155,8 @@ export default function CompanySettingsPage() {
                                         <input
                                             id="company-pdf-margin-top"
                                             type="number"
-                                            value={company.pdfMarginTop || 180}
-                                            onChange={e => setCompany({ ...company, pdfMarginTop: parseInt(e.target.value) })}
+                                            value={company.pdfMarginTop ?? 180}
+                                            onChange={e => setCompany({ ...company, pdfMarginTop: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0 })}
                                             className="ent-input font-mono text-[#1d4ed8]"
                                         />
                                         <span className="text-[11px] text-[#64748b] block">Space for letterhead header</span>
@@ -1165,8 +1166,8 @@ export default function CompanySettingsPage() {
                                         <input
                                             id="company-pdf-continuation-top"
                                             type="number"
-                                            value={company.pdfContinuationTop || 80}
-                                            onChange={e => setCompany({ ...company, pdfContinuationTop: parseInt(e.target.value) })}
+                                            value={company.pdfContinuationTop ?? 80}
+                                            onChange={e => setCompany({ ...company, pdfContinuationTop: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0 })}
                                             className="ent-input font-mono text-[#1d4ed8]"
                                         />
                                         <span className="text-[11px] text-[#64748b] block">Space for continuation header</span>
@@ -1176,8 +1177,8 @@ export default function CompanySettingsPage() {
                                         <input
                                             id="company-pdf-margin-bottom"
                                             type="number"
-                                            value={company.pdfMarginBottom || 80}
-                                            onChange={e => setCompany({ ...company, pdfMarginBottom: parseInt(e.target.value) })}
+                                            value={company.pdfMarginBottom ?? 80}
+                                            onChange={e => setCompany({ ...company, pdfMarginBottom: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0 })}
                                             className="ent-input font-mono text-[#1d4ed8]"
                                         />
                                         <span className="text-[11px] text-[#64748b] block">Space for footer</span>
@@ -1187,8 +1188,8 @@ export default function CompanySettingsPage() {
                                         <input
                                             id="company-pdf-margin-left"
                                             type="number"
-                                            value={company.pdfMarginLeft || 40}
-                                            onChange={e => setCompany({ ...company, pdfMarginLeft: parseInt(e.target.value) })}
+                                            value={company.pdfMarginLeft ?? 40}
+                                            onChange={e => setCompany({ ...company, pdfMarginLeft: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0 })}
                                             className="ent-input font-mono"
                                         />
                                     </div>
@@ -1197,8 +1198,8 @@ export default function CompanySettingsPage() {
                                         <input
                                             id="company-pdf-margin-right"
                                             type="number"
-                                            value={company.pdfMarginRight || 40}
-                                            onChange={e => setCompany({ ...company, pdfMarginRight: parseInt(e.target.value) })}
+                                            value={company.pdfMarginRight ?? 40}
+                                            onChange={e => setCompany({ ...company, pdfMarginRight: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0 })}
                                             className="ent-input font-mono"
                                         />
                                     </div>

@@ -10,6 +10,7 @@ import { PDFService } from '../services/pdf.service';
 import { v4 as uuidv4 } from 'uuid';
 import { PermissionService } from '../services/permission.service';
 import * as accountingService from '../services/accounting.service';
+import { buildInvoicePdfPayload } from '../utils/pdf-payload';
 
 /**
  * Create a new invoice
@@ -258,120 +259,13 @@ export const generateInvoicePDF = async (req: AuthRequest, res: Response) => {
 
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
 
-    // Calculate Tax Breakdown
-    // Fetch all tax rates to fallback intelligently
     const allTaxRates = await prisma.taxRate.findMany({ where: { companyId: invoice.companyId } });
-    const taxMap = new Map<number, string>();
-    allTaxRates.forEach(t => taxMap.set(Number(t.percentage), t.name));
-
-    const taxBreakdown: Record<string, { name: string; percentage: number; amount: number }> = {};
-
-    ((invoice as any).items || []).forEach((item: any) => {
-      // 1. Detailed Taxes
-      if (item.appliedTaxes && item.appliedTaxes.length > 0) {
-        item.appliedTaxes.forEach((tax: any) => {
-          const key = `${tax.name}_${tax.percentage}`;
-          if (!taxBreakdown[key]) {
-            taxBreakdown[key] = {
-              name: tax.name,
-              percentage: Number(tax.percentage),
-              amount: 0
-            };
-          }
-          taxBreakdown[key].amount += Number(tax.amount);
-        });
-      }
-      // 2. Fallback to simple tax rate
-      else if (item.taxRate || item.tax) {
-        const rate = Number(item.taxRate || item.tax);
-        if (rate > 0) {
-          const key = `Tax_${rate}`;
-          if (!taxBreakdown[key]) {
-            // Try to resolve name from Tax Map
-            const resolvedName = taxMap.get(rate) || 'Tax';
-            taxBreakdown[key] = {
-              name: resolvedName,
-              percentage: rate,
-              amount: 0
-            };
-          }
-          const amount = (Number(item.quantity) * Number(item.rate || item.unitPrice) * rate) / 100;
-          taxBreakdown[key].amount += amount;
-        }
-      }
-    });
+    const useLetterhead = req.body.useLetterhead === true || req.query.useLetterhead === 'true';
 
     // Use PDFService (HTML-to-PDF) for cleaner output
-    const pdfBuffer = await PDFService.generateInvoicePDF({
-      invoiceNumber: invoice.invoiceNumber,
-      invoiceDate: invoice.invoiceDate,
-      dueDate: invoice.dueDate || undefined,
-      notes: invoice.notes || undefined,
-      terms: invoice.terms || undefined,
-      currency: invoice.currency,
-      subtotal: Number(invoice.subtotal),
-      tax: Number(invoice.tax),
-      discount: Number(invoice.discount),
-      total: Number(invoice.total),
-      client: invoice.client ? {
-        name: invoice.client.name,
-        company: invoice.client.companyName || undefined,
-        email: invoice.client.email || undefined,
-        phone: invoice.client.phone || undefined,
-        mobile: invoice.client.mobile || undefined,
-        address: invoice.client.address || undefined,
-        city: invoice.client.city || undefined,
-        state: invoice.client.state || undefined,
-        country: invoice.client.country || undefined,
-        pincode: invoice.client.pincode || undefined,
-        gstin: invoice.client.gstin || undefined,
-        pan: invoice.client.pan || undefined,
-        tan: invoice.client.tan || undefined,
-        website: invoice.client.website || undefined,
-      } : undefined,
-      items: invoice.items.map(item => ({
-        description: item.description,
-        quantity: Number(item.quantity),
-        unit: item.unit || undefined,
-        rate: Number(item.rate || 0),
-        discount: Number(item.discount || 0),
-        hsnSacCode: item.hsnSacCode || undefined,
-        appliedTaxes: (item.appliedTaxes as any[] || []).map(t => ({
-          name: t.name,
-          percentage: Number(t.percentage),
-          amount: Number(t.amount)
-        }))
-      })),
-      taxBreakdown: Object.values(taxBreakdown),
-      company: {
-        name: invoice.company.name,
-        logo: invoice.company.logo || undefined,
-        address: invoice.company.address || undefined,
-        city: invoice.company.city || undefined,
-        state: invoice.company.state || undefined,
-        country: invoice.company.country || undefined,
-        pincode: invoice.company.pincode || undefined,
-        email: invoice.company.email || undefined,
-        phone: invoice.company.phone || undefined,
-        gstin: invoice.company.gstin || undefined,
-        digitalSignature: invoice.company.digitalSignature || undefined,
-        letterhead: invoice.company.letterhead || undefined,
-        continuationSheet: invoice.company.continuationSheet || undefined,
-        pdfMarginTop: (invoice.company as any).pdfMarginTop || undefined,
-        pdfMarginBottom: (invoice.company as any).pdfMarginBottom || undefined,
-        pdfMarginLeft: (invoice.company as any).pdfMarginLeft || undefined,
-        pdfMarginRight: (invoice.company as any).pdfMarginRight || undefined,
-        pdfContinuationTop: (invoice.company as any).pdfContinuationTop || undefined,
-        bankName: (invoice.company as any).bankName || undefined,
-        bankAccountName: (invoice.company as any).bankAccountName || undefined,
-        bankAccountNumber: (invoice.company as any).bankAccountNumber || undefined,
-        bankIfscCode: (invoice.company as any).bankIfscCode || undefined,
-        bankBranch: (invoice.company as any).bankBranch || undefined
-      },
-      invoiceSettings: (invoice.company as any).invoiceSettings || undefined,
-      useLetterhead: req.body.useLetterhead === true || req.query.useLetterhead === 'true',
-      includeBankDetails: invoice.includeBankDetails
-    });
+    const pdfBuffer = await PDFService.generateInvoicePDF(
+      buildInvoicePdfPayload(invoice, { useLetterhead, taxRates: allTaxRates })
+    );
 
     // Log Activity
     try {
@@ -490,117 +384,10 @@ export const sendInvoice = async (req: AuthRequest, res: Response) => {
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
     if (!invoice.client.email) return res.status(400).json({ error: 'Client has no email' });
 
-    // Calculate Tax Breakdown
     const allTaxRates = await prisma.taxRate.findMany({ where: { companyId: invoice.companyId } });
-    const taxMap = new Map<number, string>();
-    allTaxRates.forEach(t => taxMap.set(Number(t.percentage), t.name));
-
-    const taxBreakdown: Record<string, { name: string; percentage: number; amount: number }> = {};
-
-    ((invoice as any).items || []).forEach((item: any) => {
-      // 1. Detailed Taxes
-      if (item.appliedTaxes && item.appliedTaxes.length > 0) {
-        item.appliedTaxes.forEach((tax: any) => {
-          const key = `${tax.name}_${tax.percentage}`;
-          if (!taxBreakdown[key]) {
-            taxBreakdown[key] = {
-              name: tax.name,
-              percentage: Number(tax.percentage),
-              amount: 0
-            };
-          }
-          taxBreakdown[key].amount += Number(tax.amount);
-        });
-      }
-      // 2. Fallback
-      else if (item.taxRate || item.tax) {
-        const rate = Number(item.taxRate || item.tax);
-        if (rate > 0) {
-          const key = `Tax_${rate}`;
-          if (!taxBreakdown[key]) {
-            // Try to resolve name from Tax Map
-            const resolvedName = taxMap.get(rate) || 'Tax';
-            taxBreakdown[key] = {
-              name: resolvedName,
-              percentage: rate,
-              amount: 0
-            };
-          }
-          const amount = (Number(item.quantity) * Number(item.rate || item.unitPrice) * rate) / 100;
-          taxBreakdown[key].amount += amount;
-        }
-      }
-    });
-
-    const pdfBuffer = await PDFService.generateInvoicePDF({
-      invoiceNumber: invoice.invoiceNumber,
-      invoiceDate: invoice.invoiceDate,
-      dueDate: invoice.dueDate || undefined,
-      notes: invoice.notes || undefined,
-      terms: invoice.terms || undefined,
-      currency: invoice.currency,
-      subtotal: Number(invoice.subtotal),
-      tax: Number(invoice.tax),
-      discount: Number(invoice.discount),
-      total: Number(invoice.total),
-      client: invoice.client ? {
-        name: invoice.client.name,
-        company: invoice.client.companyName || undefined,
-        email: invoice.client.email || undefined,
-        phone: invoice.client.phone || undefined,
-        mobile: invoice.client.mobile || undefined,
-        address: invoice.client.address || undefined,
-        city: invoice.client.city || undefined,
-        state: invoice.client.state || undefined,
-        country: invoice.client.country || undefined,
-        pincode: invoice.client.pincode || undefined,
-        gstin: invoice.client.gstin || undefined,
-        pan: invoice.client.pan || undefined,
-        website: invoice.client.website || undefined,
-      } : undefined,
-      items: invoice.items.map(item => ({
-        description: item.description,
-        quantity: Number(item.quantity),
-        unit: item.unit || undefined,
-        rate: Number(item.rate || 0),
-        discount: Number(item.discount || 0),
-        hsnSacCode: item.hsnSacCode || undefined,
-        appliedTaxes: (item.appliedTaxes as any[] || []).map(t => ({
-          name: t.name,
-          percentage: Number(t.percentage),
-          amount: Number(t.amount)
-        }))
-      })),
-      taxBreakdown: Object.values(taxBreakdown),
-      company: {
-        name: invoice.company.name,
-        logo: invoice.company.logo || undefined,
-        address: invoice.company.address || undefined,
-        city: invoice.company.city || undefined,
-        state: invoice.company.state || undefined,
-        country: invoice.company.country || undefined,
-        pincode: invoice.company.pincode || undefined,
-        email: invoice.company.email || undefined,
-        phone: invoice.company.phone || undefined,
-        gstin: invoice.company.gstin || undefined,
-        digitalSignature: invoice.company.digitalSignature || undefined,
-        letterhead: invoice.company.letterhead || undefined,
-        continuationSheet: invoice.company.continuationSheet || undefined,
-        pdfMarginTop: (invoice.company as any).pdfMarginTop || undefined,
-        pdfMarginBottom: (invoice.company as any).pdfMarginBottom || undefined,
-        pdfMarginLeft: (invoice.company as any).pdfMarginLeft || undefined,
-        pdfMarginRight: (invoice.company as any).pdfMarginRight || undefined,
-        pdfContinuationTop: (invoice.company as any).pdfContinuationTop || undefined,
-        bankName: (invoice.company as any).bankName || undefined,
-        bankAccountName: (invoice.company as any).bankAccountName || undefined,
-        bankAccountNumber: (invoice.company as any).bankAccountNumber || undefined,
-        bankIfscCode: (invoice.company as any).bankIfscCode || undefined,
-        bankBranch: (invoice.company as any).bankBranch || undefined
-      },
-      invoiceSettings: (invoice.company as any).invoiceSettings || undefined,
-      useLetterhead: req.body.useLetterhead === true,
-      includeBankDetails: invoice.includeBankDetails
-    });
+    const pdfBuffer = await PDFService.generateInvoicePDF(
+      buildInvoicePdfPayload(invoice, { useLetterhead: req.body.useLetterhead === true, taxRates: allTaxRates })
+    );
 
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     
@@ -769,119 +556,13 @@ export const batchSendInvoices = async (req: AuthRequest, res: Response) => {
       }
     });
 
+    const allTaxRates = await prisma.taxRate.findMany({ where: { companyId } });
     // Send emails in background
     for (const invoice of invoices) {
       if (invoice.client?.email) {
-        // Calculate Tax Breakdown
-        // In Batch mode, fetching tax rates repeatedly might be slow, but safe for now.
-        const allTaxRates = await prisma.taxRate.findMany({ where: { companyId: invoice.companyId } });
-        const taxMap = new Map<number, string>();
-        allTaxRates.forEach(t => taxMap.set(Number(t.percentage), t.name));
-
-        const taxBreakdown: Record<string, { name: string; percentage: number; amount: number }> = {};
-
-        ((invoice as any).items || []).forEach((item: any) => {
-          if (item.appliedTaxes && item.appliedTaxes.length > 0) {
-            item.appliedTaxes.forEach((tax: any) => {
-              const key = `${tax.name}_${tax.percentage}`;
-              if (!taxBreakdown[key]) {
-                taxBreakdown[key] = {
-                  name: tax.name,
-                  percentage: Number(tax.percentage),
-                  amount: 0
-                };
-              }
-              taxBreakdown[key].amount += Number(tax.amount);
-            });
-          } else if (item.taxRate || item.tax) {
-            // Fallback for simple tax rate
-            const rate = Number(item.taxRate || item.tax);
-            if (rate > 0) {
-              const key = `Tax_${rate}`;
-              if (!taxBreakdown[key]) {
-                const resolvedName = taxMap.get(rate) || 'Tax';
-                taxBreakdown[key] = {
-                  name: resolvedName,
-                  percentage: rate,
-                  amount: 0
-                };
-              }
-              const amount = (Number(item.quantity) * Number(item.rate) * rate) / 100;
-              taxBreakdown[key].amount += amount;
-            }
-          }
-        });
-
-        const pdfBuffer = await PDFService.generateInvoicePDF({
-          invoiceNumber: invoice.invoiceNumber,
-          invoiceDate: invoice.invoiceDate,
-          dueDate: invoice.dueDate || undefined,
-          notes: invoice.notes || undefined,
-          terms: invoice.terms || undefined,
-          currency: invoice.currency,
-          subtotal: Number(invoice.subtotal),
-          tax: Number(invoice.tax),
-          discount: Number(invoice.discount),
-          total: Number(invoice.total),
-          client: invoice.client ? {
-            name: invoice.client.name,
-            company: invoice.client.companyName || undefined,
-            email: invoice.client.email || undefined,
-            phone: invoice.client.phone || undefined,
-            mobile: invoice.client.mobile || undefined,
-            address: invoice.client.address || undefined,
-            city: invoice.client.city || undefined,
-            state: invoice.client.state || undefined,
-            country: invoice.client.country || undefined,
-            pincode: invoice.client.pincode || undefined,
-            gstin: invoice.client.gstin || undefined,
-            pan: invoice.client.pan || undefined,
-            tan: invoice.client.tan || undefined,
-            website: invoice.client.website || undefined,
-          } : undefined,
-          items: invoice.items.map(item => ({
-            description: item.description,
-            quantity: Number(item.quantity),
-            unit: item.unit || undefined,
-            rate: Number(item.rate || 0),
-            discount: Number(item.discount || 0),
-            hsnSacCode: item.hsnSacCode || undefined,
-            appliedTaxes: (item.appliedTaxes as any[] || []).map(t => ({
-              name: t.name,
-              percentage: Number(t.percentage),
-              amount: Number(t.amount)
-            }))
-          })),
-          taxBreakdown: Object.values(taxBreakdown),
-          company: {
-            name: invoice.company.name,
-            logo: invoice.company.logo || undefined,
-            address: invoice.company.address || undefined,
-            city: invoice.company.city || undefined,
-            state: invoice.company.state || undefined,
-            country: invoice.company.country || undefined,
-            pincode: invoice.company.pincode || undefined,
-            email: invoice.company.email || undefined,
-            phone: invoice.company.phone || undefined,
-            gstin: invoice.company.gstin || undefined,
-            digitalSignature: invoice.company.digitalSignature || undefined,
-            letterhead: invoice.company.letterhead || undefined,
-            continuationSheet: invoice.company.continuationSheet || undefined,
-            pdfMarginTop: (invoice.company as any).pdfMarginTop || undefined,
-            pdfMarginBottom: (invoice.company as any).pdfMarginBottom || undefined,
-            pdfMarginLeft: (invoice.company as any).pdfMarginLeft || undefined,
-            pdfMarginRight: (invoice.company as any).pdfMarginRight || undefined,
-            pdfContinuationTop: (invoice.company as any).pdfContinuationTop || undefined,
-            bankName: (invoice.company as any).bankName || undefined,
-            bankAccountName: (invoice.company as any).bankAccountName || undefined,
-            bankAccountNumber: (invoice.company as any).bankAccountNumber || undefined,
-            bankIfscCode: (invoice.company as any).bankIfscCode || undefined,
-            bankBranch: (invoice.company as any).bankBranch || undefined
-          },
-          invoiceSettings: (invoice.company as any).invoiceSettings || undefined,
-          useLetterhead: true,
-          includeBankDetails: invoice.includeBankDetails
-        });
+        const pdfBuffer = await PDFService.generateInvoicePDF(
+          buildInvoicePdfPayload(invoice, { useLetterhead: true, taxRates: allTaxRates })
+        );
         // Use public invoice URL if available, otherwise no URL
         const batchPublicUrl = invoice.isPublicEnabled && invoice.publicToken
           ? `${process.env.FRONTEND_URL || 'http://localhost:3000'}/public/invoices/${invoice.publicToken}`
@@ -1123,112 +804,10 @@ export const getPublicInvoicePdf = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Invoice not found' });
     }
 
-    // Calculate Tax Breakdown
-    // Fetch all tax rates to fallback intelligently
     const allTaxRates = await prisma.taxRate.findMany({ where: { companyId: invoice.companyId } });
-    const taxMap = new Map<number, string>();
-    allTaxRates.forEach(t => taxMap.set(Number(t.percentage), t.name));
-
-    const taxBreakdown: Record<string, { name: string; percentage: number; amount: number }> = {};
-
-    ((invoice as any).items || []).forEach((item: any) => {
-      // 1. Detailed Taxes
-      if (item.appliedTaxes && item.appliedTaxes.length > 0) {
-        item.appliedTaxes.forEach((tax: any) => {
-          const key = `${tax.name}_${tax.percentage}`;
-          if (!taxBreakdown[key]) {
-            taxBreakdown[key] = {
-              name: tax.name,
-              percentage: Number(tax.percentage),
-              amount: 0
-            };
-          }
-          taxBreakdown[key].amount += Number(tax.amount);
-        });
-      }
-      // 2. Fallback
-      else if (item.taxRate || item.tax) {
-        // Fallback for simple tax rate
-        const rate = Number(item.taxRate || item.tax);
-        if (rate > 0) {
-          const key = `Tax_${rate}`;
-          if (!taxBreakdown[key]) {
-            const resolvedName = taxMap.get(rate) || 'Tax';
-            taxBreakdown[key] = {
-              name: resolvedName,
-              percentage: rate,
-              amount: 0
-            };
-          }
-          const amount = (Number(item.quantity) * Number(item.rate || item.unitPrice) * rate) / 100;
-          taxBreakdown[key].amount += amount;
-        }
-      }
-    });
-
-    const pdfBuffer = await PDFService.generateInvoicePDF({
-      invoiceNumber: invoice.invoiceNumber,
-      invoiceDate: invoice.invoiceDate,
-      dueDate: invoice.dueDate || undefined,
-      notes: invoice.notes || undefined,
-      terms: invoice.terms || undefined,
-      currency: invoice.currency,
-      subtotal: Number(invoice.subtotal),
-      tax: Number(invoice.tax),
-      discount: Number(invoice.discount),
-      total: Number(invoice.total),
-      client: invoice.client ? {
-        name: invoice.client.name,
-        company: invoice.client.companyName || undefined,
-        email: invoice.client.email || undefined,
-        phone: invoice.client.phone || undefined,
-        mobile: invoice.client.mobile || undefined,
-        address: invoice.client.address || undefined,
-        city: invoice.client.city || undefined,
-        state: invoice.client.state || undefined,
-        country: invoice.client.country || undefined,
-        pincode: invoice.client.pincode || undefined,
-        gstin: invoice.client.gstin || undefined,
-        pan: invoice.client.pan || undefined,
-        website: invoice.client.website || undefined,
-      } : undefined,
-      items: invoice.items.map(item => ({
-        description: item.description,
-        quantity: Number(item.quantity),
-        unit: item.unit || undefined,
-        rate: Number(item.rate || 0),
-        discount: Number(item.discount || 0),
-        hsnSacCode: item.hsnSacCode || undefined,
-        appliedTaxes: (item.appliedTaxes as any[] || []).map(t => ({
-          name: t.name,
-          percentage: Number(t.percentage),
-          amount: Number(t.amount)
-        }))
-      })),
-      taxBreakdown: Object.values(taxBreakdown),
-      company: {
-        name: invoice.company.name,
-        logo: invoice.company.logo || undefined,
-        address: invoice.company.address || undefined,
-        city: invoice.company.city || undefined,
-        state: invoice.company.state || undefined,
-        country: invoice.company.country || undefined,
-        pincode: invoice.company.pincode || undefined,
-        email: invoice.company.email || undefined,
-        phone: invoice.company.phone || undefined,
-        gstin: invoice.company.gstin || undefined,
-        digitalSignature: invoice.company.digitalSignature || undefined,
-        letterhead: invoice.company.letterhead || undefined,
-        continuationSheet: invoice.company.continuationSheet || undefined,
-        pdfMarginTop: (invoice.company as any).pdfMarginTop || undefined,
-        pdfMarginBottom: (invoice.company as any).pdfMarginBottom || undefined,
-        pdfMarginLeft: (invoice.company as any).pdfMarginLeft || undefined,
-        pdfMarginRight: (invoice.company as any).pdfMarginRight || undefined,
-        pdfContinuationTop: (invoice.company as any).pdfContinuationTop || undefined
-      },
-      invoiceSettings: (invoice.company as any).invoiceSettings || undefined,
-      useLetterhead: true
-    });
+    const pdfBuffer = await PDFService.generateInvoicePDF(
+      buildInvoicePdfPayload(invoice, { useLetterhead: true, taxRates: allTaxRates })
+    );
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="Invoice-${invoice.invoiceNumber}.pdf"`);

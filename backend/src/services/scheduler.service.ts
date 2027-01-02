@@ -10,6 +10,7 @@ import { CronLockService, CronLockOptions } from './cron-lock.service';
 import { NotificationService } from './notification.service';
 import { nextReminderDate } from '../utils/reminder-frequency';
 import { checkTicketSlaBreaches } from '../controllers/ticket.controller';
+import { buildInvoicePdfPayload } from '../utils/pdf-payload';
 
 export class SchedulerService {
     static init() {
@@ -350,7 +351,9 @@ export class SchedulerService {
                         }
                         const publicUrl = `${frontendUrl}/public/invoices/${publicToken}`;
 
-                        const pdfBuffer = await (require('./pdf.service').PDFService.generateInvoicePDF(invoice as any));
+                        const pdfBuffer = await (require('./pdf.service').PDFService.generateInvoicePDF(
+                            buildInvoicePdfPayload(invoice, { useLetterhead: true })
+                        ));
                         await sendInvoiceEmail(invoice.client.email, invoice, pdfBuffer, true, publicUrl);
                         
                         // Log activity

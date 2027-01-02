@@ -95,44 +95,50 @@ const getTemplateReplacements = async (data: any) => {
     const companyLogoBase64 = await PDFService.getImageBase64(data.company?.logo, data.company?.id);
 
     return {
-        '[DATE]': new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-        '[CURRENT_DATE]': new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-        '[COMPANY_NAME]': data.company?.name || '',
-        '[COMPANY_ADDRESS]': data.company?.address || '',
-        '[EMPLOYEE_NAME]': data.employee ? `${data.employee.firstName} ${data.employee.lastName || ''}`.trim() : '',
-        '[EMPLOYEE_ID]': data.employee?.employeeId || '',
-        '[DESIGNATION]': data.employee?.position?.title || '',
-        '[DEPARTMENT]': data.employee?.department?.name || '',
-        '[JOINING_DATE]': data.employee?.joiningDate ? new Date(data.employee.joiningDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
-        '[EXIT_DATE]': data.employee?.exitDate ? new Date(data.employee.exitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
-        '[SALARY]': data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : '',
-        '[CTC_ANNUAL]': data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : '',
-        '[SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" />` : '[SIGNATURE]',
-        '[COMPANY_SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" />` : '[COMPANY_SIGNATURE]',
-        '[AUTHORIZED_SIGNATORY_SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" />` : '[AUTHORIZED_SIGNATORY_SIGNATURE]',
-        '[EMPLOYEE_EMAIL]': data.employee?.email || '',
-        '[EMPLOYEE_PHONE]': data.employee?.phone || '',
-        '[GENDER]': data.employee?.gender || '',
-        '[DATE_OF_BIRTH]': data.employee?.dateOfBirth ? new Date(data.employee.dateOfBirth).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
-        '[COMPANY_LOGO]': companyLogoBase64 ? `<img src="${companyLogoBase64}" style="max-height: 60px; display: block;" />` : '[COMPANY_LOGO]',
-        '[BLOOD_GROUP]': data.employee?.bloodGroup || '',
-        '[MARITAL_STATUS]': data.employee?.maritalStatus || '',
-        '[CURRENT_ADDRESS]': data.employee?.currentAddress || '',
-        '[PERMANENT_ADDRESS]': data.employee?.permanentAddress || '',
-        '[EMPLOYEE_STATUS]': data.employee?.status || '',
-        '[WORK_LOCATION]': data.employee?.workLocation || '',
-        '[EMPLOYMENT_TYPE]': data.employee?.employmentType || '',
+        '[DATE]': escapeHtml(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })),
+        '[CURRENT_DATE]': escapeHtml(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })),
+        '[COMPANY_NAME]': escapeHtml(data.company?.name || ''),
+        '[COMPANY_ADDRESS]': escapeHtml(data.company?.address || ''),
+        '[COMPANY_PHONE]': escapeHtml(data.company?.phone || ''),
+        '[COMPANY_EMAIL]': escapeHtml(data.company?.email || ''),
+        '[COMPANY_GSTIN]': escapeHtml(data.company?.gstin || ''),
+        '[COMPANY_PAN]': escapeHtml(data.company?.pan || ''),
+        '[EMPLOYEE_NAME]': escapeHtml(data.employee ? `${data.employee.firstName} ${data.employee.lastName || ''}`.trim() : ''),
+        '[EMPLOYEE_ID]': escapeHtml(data.employee?.employeeId || ''),
+        '[EMPLOYEE_CODE]': escapeHtml(data.employee?.employeeId || ''),
+        '[DESIGNATION]': escapeHtml(data.employee?.position?.title || ''),
+        '[DEPARTMENT]': escapeHtml(data.employee?.department?.name || ''),
+        '[JOINING_DATE]': escapeHtml(data.employee?.joiningDate ? new Date(data.employee.joiningDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
+        '[EXIT_DATE]': escapeHtml(data.employee?.exitDate ? new Date(data.employee.exitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
+        '[SALARY]': escapeHtml(data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : ''),
+        '[CTC_ANNUAL]': escapeHtml(data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : ''),
+        '[SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" alt="Authorized Signatory" />` : '[SIGNATURE]',
+        '[COMPANY_SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" alt="Authorized Signatory" />` : '[COMPANY_SIGNATURE]',
+        '[AUTHORIZED_SIGNATORY_SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" alt="Authorized Signatory" />` : '[AUTHORIZED_SIGNATORY_SIGNATURE]',
+        '[EMPLOYEE_EMAIL]': escapeHtml(data.employee?.email || ''),
+        '[EMPLOYEE_PHONE]': escapeHtml(data.employee?.phone || ''),
+        '[GENDER]': escapeHtml(data.employee?.gender || ''),
+        '[DATE_OF_BIRTH]': escapeHtml(data.employee?.dateOfBirth ? new Date(data.employee.dateOfBirth).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
+        '[COMPANY_LOGO]': companyLogoBase64 ? `<img src="${companyLogoBase64}" style="max-height: 60px; display: block;" alt="Company Logo" />` : '[COMPANY_LOGO]',
+        '[BLOOD_GROUP]': escapeHtml(data.employee?.bloodGroup || ''),
+        '[MARITAL_STATUS]': escapeHtml(data.employee?.maritalStatus || ''),
+        '[CURRENT_ADDRESS]': escapeHtml(data.employee?.currentAddress || ''),
+        '[PERMANENT_ADDRESS]': escapeHtml(data.employee?.permanentAddress || ''),
+        '[EMPLOYEE_STATUS]': escapeHtml(data.employee?.status || ''),
+        '[WORK_LOCATION]': escapeHtml(data.employee?.workLocation || ''),
+        '[EMPLOYMENT_TYPE]': escapeHtml(data.employee?.employmentType || ''),
 
         // Client Replacements
-        '[CLIENT_NAME]': data.client?.name || '',
-        '[CLIENT_EMAIL]': data.client?.email || '',
-        '[CLIENT_PHONE]': data.client?.phone || data.client?.mobile || '',
-        '[CLIENT_ADDRESS]': data.client?.address || '',
-        '[CLIENT_CITY]': data.client?.city || '',
-        '[CLIENT_STATE]': data.client?.state || '',
-        '[CLIENT_GSTIN]': data.client?.gstin || '',
-        '[CLIENT_PAN]': data.client?.pan || '',
-        '[CLIENT_WEBSITE]': data.client?.website || '',
+        '[CLIENT_NAME]': escapeHtml(data.client?.name || ''),
+        '[CLIENT_COMPANY]': escapeHtml(data.client?.companyName || data.client?.company || data.client?.name || ''),
+        '[CLIENT_EMAIL]': escapeHtml(data.client?.email || ''),
+        '[CLIENT_PHONE]': escapeHtml(data.client?.phone || data.client?.mobile || ''),
+        '[CLIENT_ADDRESS]': escapeHtml(data.client?.address || ''),
+        '[CLIENT_CITY]': escapeHtml(data.client?.city || ''),
+        '[CLIENT_STATE]': escapeHtml(data.client?.state || ''),
+        '[CLIENT_GSTIN]': escapeHtml(data.client?.gstin || ''),
+        '[CLIENT_PAN]': escapeHtml(data.client?.pan || ''),
+        '[CLIENT_WEBSITE]': escapeHtml(data.client?.website || ''),
     };
 };
 
@@ -165,10 +171,10 @@ export const previewDocument = async (req: AuthRequest, res: Response) => {
             const replacements = await getTemplateReplacements(data);
 
             Object.entries(replacements).forEach(([key, value]) => {
-                // Function replacer + escape: `$&` corrupt nahi karta aur data HTML nahi ban sakta.
+                // Plain values are already escaped in getTemplateReplacements; keep generated <img> tags intact.
                 processedHtml = processedHtml.replace(
                     new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
-                    () => escapeHtml(value),
+                    () => value,
                 );
             });
 
@@ -563,7 +569,7 @@ export const generateFromTemplate = async (req: AuthRequest, res: Response) => {
         if (template.content) {
             pdfBuffer = await PDFService.generateGenericPDF(template.content, data);
         } else if (template.filePath) {
-            const templateBuffer = await StorageService.getFileBuffer(template.filePath);
+            const templateBuffer = await StorageService.getFileBuffer(template.filePath, user.companyId);
             if (templateBuffer) {
                 const docxBuffer = await DocumentGenerationService.generateDocx(templateBuffer, data);
                 pdfBuffer = await DocumentGenerationService.convertToPdf(docxBuffer);
